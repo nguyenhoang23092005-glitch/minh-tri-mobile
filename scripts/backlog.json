@@ -1,0 +1,338 @@
+{
+  "labels": [
+    {
+      "name": "user-story",
+      "color": "1d76db",
+      "description": "User Story trong Product Backlog"
+    },
+    {
+      "name": "bug",
+      "color": "d73a4a",
+      "description": "Lỗi cần sửa"
+    },
+    {
+      "name": "bo-sung",
+      "color": "5319e7",
+      "description": "Chức năng bổ sung ngoài báo cáo"
+    },
+    {
+      "name": "phase-2",
+      "color": "fbca04",
+      "description": "Thuộc Phase 2, chưa làm"
+    },
+    {
+      "name": "epic-1",
+      "color": "c5def5",
+      "description": "Epic 1: Sản phẩm, tồn kho"
+    },
+    {
+      "name": "epic-2",
+      "color": "c5def5",
+      "description": "Epic 2: Trả góp"
+    },
+    {
+      "name": "epic-3",
+      "color": "c5def5",
+      "description": "Epic 3: Đặt hàng, thanh toán"
+    },
+    {
+      "name": "epic-4",
+      "color": "c5def5",
+      "description": "Epic 4: Khuyến mãi, Pre-order"
+    },
+    {
+      "name": "epic-5",
+      "color": "c5def5",
+      "description": "Epic 5: Xử lý đơn, giao vận"
+    },
+    {
+      "name": "epic-6",
+      "color": "c5def5",
+      "description": "Epic 6: Phân quyền, bảo mật, báo cáo"
+    }
+  ],
+  "milestones": [
+    {
+      "title": "Phase 1 – MVP",
+      "state": "closed",
+      "description": "Các User Story của Phase 1 (bản v1.0)"
+    },
+    {
+      "title": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "description": "Các chức năng thêm từ v1.1.0 đến v1.7.2"
+    },
+    {
+      "title": "Phase 2",
+      "state": "open",
+      "description": "Product Backlog Phase 2, chia nhỏ vào các Sprint khi lập kế hoạch"
+    }
+  ],
+  "issues": [
+    {
+      "title": "US1.1 – Xem danh mục, lọc và xem chi tiết máy theo biến thể",
+      "labels": [
+        "user-story",
+        "epic-1"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR01–FR05\n- Mã nguồn: `routes/epic1_san_pham/us1_1_xem_san_pham.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US1.2 – Đồng bộ giá bán và tồn kho từ POS qua Webhook",
+      "labels": [
+        "user-story",
+        "epic-1"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR06–FR09\n- Mã nguồn: `routes/epic1_san_pham/us1_2_dong_bo_pos.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US1.3 – Yêu cầu tìm nguồn hàng khi hết hàng, tặng Voucher khi không có hàng",
+      "labels": [
+        "user-story",
+        "epic-1"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR11–FR15, BR02\n- Mã nguồn: `routes/epic1_san_pham/us1_3_tim_nguon_hang.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US1.4 – Marketing quản lý nội dung sản phẩm",
+      "labels": [
+        "user-story",
+        "epic-1"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR16\n- Mã nguồn: `routes/epic1_san_pham/us1_4_noi_dung.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US2.1 – Ước tính trả góp qua công ty tài chính",
+      "labels": [
+        "user-story",
+        "epic-2"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR17–FR23\n- Mã nguồn: `routes/epic2_tra_gop/us2_1_uoc_tinh.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US2.2 – Ước tính trả góp qua thẻ tín dụng",
+      "labels": [
+        "user-story",
+        "epic-2"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR17–FR23\n- Mã nguồn: `routes/epic2_tra_gop/us2_1_uoc_tinh.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US2.3 – Hồ sơ đăng ký trả góp gửi tổ chức tín dụng",
+      "labels": [
+        "user-story",
+        "epic-2"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR27–FR31, BR03\n- Mã nguồn: `routes/epic2_tra_gop/us2_3_ho_so.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US3.1 – Đặt hàng, tự tính tiền cọc cho đơn đi tỉnh",
+      "labels": [
+        "user-story",
+        "epic-3"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR37–FR41\n- Mã nguồn: `routes/epic3_dat_hang/us3_1_dat_hang.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US3.2 – Thanh toán chuyển khoản qua mã QR động, gạch nợ tự động",
+      "labels": [
+        "user-story",
+        "epic-3"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR42–FR46\n- Mã nguồn: `routes/epic3_dat_hang/us3_2_thanh_toan_qr.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US3.3 – Thanh toán tại quầy, cấn trừ tiền cọc và khoản giải ngân",
+      "labels": [
+        "user-story",
+        "epic-3"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR47–FR51, BR04\n- Mã nguồn: `routes/epic3_dat_hang/us3_3_thu_ngan.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US3.4 – Tra cứu và hủy đơn, hoàn tiền cọc",
+      "labels": [
+        "user-story",
+        "epic-3"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR52–FR53, BR08\n- Mã nguồn: `routes/epic3_dat_hang/us3_4_tra_cuu_huy_don.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US5.1 – Hàng đợi đơn của Sale, nhận xử lý và đo thời gian gọi xác nhận",
+      "labels": [
+        "user-story",
+        "epic-5"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR64–FR68\n- Mã nguồn: `routes/epic5_xu_ly_don/us5_1_nhan_don.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US5.2 – Kho đóng gói, gán IMEI, video và bàn giao vận chuyển",
+      "labels": [
+        "user-story",
+        "epic-5"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR69–FR72, BR01\n- Mã nguồn: `routes/epic5_xu_ly_don/us5_2_giao_van.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "US6.1 – Đăng nhập, phân quyền theo vai trò, ẩn giá nhập, nhật ký thao tác",
+      "labels": [
+        "user-story",
+        "epic-6"
+      ],
+      "milestone": "Phase 1 – MVP",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR79–FR83\n- Mã nguồn: `routes/epic6_phan_quyen/us6_1_phan_quyen.php`\n- Kiểm thử: `tests/test_ac.php`\n\nĐã hoàn thành ở Phase 1 (bản v1.0)."
+    },
+    {
+      "title": "Tài khoản khách hàng (không bắt buộc), đơn hàng của tôi (v1.1.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.1.0 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `routes/bo_sung/tai_khoan_khach.php`"
+    },
+    {
+      "title": "Chủ cửa hàng quản lý tài khoản nhân viên (v1.2.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.2.0 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `routes/bo_sung/quan_ly_nhan_vien.php`"
+    },
+    {
+      "title": "Thêm, xóa, ngừng kinh doanh sản phẩm (v1.3.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.3.0 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `routes/bo_sung/quan_ly_san_pham.php`"
+    },
+    {
+      "title": "Tải nhiều ảnh sản phẩm, thông số theo nhóm, khối cam kết (v1.4.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.4.0 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `routes/bo_sung/quan_ly_san_pham.php`"
+    },
+    {
+      "title": "Tra cứu đơn chỉ bằng số điện thoại và OTP (v1.5.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.5.0 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `routes/epic3_dat_hang/us3_4_tra_cuu_huy_don.php`"
+    },
+    {
+      "title": "Logo, thanh tìm kiếm trên đầu trang và chân trang (v1.6.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.6.0 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `public/js/common.js`"
+    },
+    {
+      "title": "Đăng nhập chung, khóa tạm, quên mật khẩu, mã khôi phục (v1.7.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.7.0 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `routes/bo_sung/dang_nhap.php`"
+    },
+    {
+      "title": "Kiểm thử tự động và deploy lên InfinityFree qua GitHub Actions (v1.7.1)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.7.1 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `.github/workflows/kiem-thu-va-deploy.yml`"
+    },
+    {
+      "title": "Sắp xếp danh sách nhân viên theo ngày thêm hoặc vai trò (v1.7.2)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Chức năng bổ sung ngoài báo cáo, xem mục v1.7.2 trong `CHANGELOG.md`.\n\n- Mã nguồn chính: `public/admin/staff.html`"
+    },
+    {
+      "title": "Epic 4 – Khuyến mãi và Pre-order",
+      "labels": [
+        "user-story",
+        "epic-4",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "open",
+      "body": "Thuộc Phase 2 trong Product Backlog, chưa làm.\n\nViệc cần làm trước khi bắt đầu:\n- [ ] Chép mô tả User Story và tiêu chí chấp nhận từ báo cáo vào đây (bấm Edit)\n- [ ] Ước lượng story point\n- [ ] Gán người làm (Assignees) và đưa vào Sprint (Milestone)"
+    },
+    {
+      "title": "US2.4 – (Phase 2)",
+      "labels": [
+        "user-story",
+        "epic-2",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "open",
+      "body": "Thuộc Phase 2 trong Product Backlog, chưa làm.\n\nViệc cần làm trước khi bắt đầu:\n- [ ] Chép mô tả User Story và tiêu chí chấp nhận từ báo cáo vào đây (bấm Edit)\n- [ ] Ước lượng story point\n- [ ] Gán người làm (Assignees) và đưa vào Sprint (Milestone)"
+    },
+    {
+      "title": "US5.3 – (Phase 2)",
+      "labels": [
+        "user-story",
+        "epic-5",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "open",
+      "body": "Thuộc Phase 2 trong Product Backlog, chưa làm.\n\nViệc cần làm trước khi bắt đầu:\n- [ ] Chép mô tả User Story và tiêu chí chấp nhận từ báo cáo vào đây (bấm Edit)\n- [ ] Ước lượng story point\n- [ ] Gán người làm (Assignees) và đưa vào Sprint (Milestone)"
+    },
+    {
+      "title": "US6.2 – (Phase 2)",
+      "labels": [
+        "user-story",
+        "epic-6",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "open",
+      "body": "Thuộc Phase 2 trong Product Backlog, chưa làm.\n\nViệc cần làm trước khi bắt đầu:\n- [ ] Chép mô tả User Story và tiêu chí chấp nhận từ báo cáo vào đây (bấm Edit)\n- [ ] Ước lượng story point\n- [ ] Gán người làm (Assignees) và đưa vào Sprint (Milestone)"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+# Kiểm thử tự động và đưa web lên InfinityFree (GitHub Actions)
+#
+#  - Mỗi Pull Request và mỗi lần đẩy code: chạy kiểm tra cú pháp PHP và 170 phép kiểm của tests/test_ac.php
+#    trên một MySQL 8 tạm. Có phép kiểm không đạt thì PR hiện dấu đỏ.
+#  - Chỉ khi code vào nhánh main (sau khi PR được duyệt và gộp) và kiểm thử đạt: tải các tệp đã đổi lên /htdocs qua FTP.
+#    config.php trên host (mật khẩu CSDL, khóa bí mật thật) KHÔNG bao giờ bị ghi đè; ảnh đã tải lên host cũng giữ nguyên.
+#
+# Cần khai báo 3 secret ở GitHub: Settings > Secrets and variables > Actions > New repository secret
+#    FTP_SERVER    máy chủ FTP trong trang quản lý tài khoản InfinityFree (thường là ftpupload.net)
+#    FTP_USERNAME  tên đăng nhập FTP (dạng if0_xxxxxxxx)
+#    FTP_PASSWORD  mật khẩu FTP (cũng là mật khẩu tài khoản hosting)
+name: Kiểm thử và deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:          # nút "Run workflow" để deploy lại bằng tay
+
+# Hai lần deploy không chạy chồng lên nhau
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  kiem-thu:
+    name: Kiểm thử
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"       # giống XAMPP: root, không mật khẩu (chỉ dùng trong máy kiểm thử tạm)
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: pdo_mysql, curl, mbstring, openssl
+
+      - name: Kiểm tra cú pháp PHP
+        run: find . -name "*.php" -not -path "./.git/*" -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Chạy 170 phép kiểm (tests/test_ac.php)
+        run: php tests/test_ac.php
+
+  deploy:
+    name: Đưa lên InfinityFree
+    needs: kiem-thu
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tải các tệp đã thay đổi lên /htdocs qua FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          server-dir: /htdocs/
+          # Không tải lên: config.php (host có bản riêng), kiểm thử, tài liệu, công cụ chỉ chạy ở máy cá nhân, ảnh tải lên
+          exclude: |
+            **/.git*
+            **/.git*/**
+            .github/**
+            tests/**
+            scripts/**
+            **/*.md
+            config.php
+            cron.php
+            server.php
+            database/reset.php
+            public/uploads/products/**

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thu ngân - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack">
+    <div class="two">
+      <!-- FR48: quét mã đơn hoặc nhập SĐT để tải đơn đã cọc Online / đã được duyệt trả góp -->
+      <form class="panel" id="searchForm">
+        <h2>Khách đến nhận máy</h2>
+        <label for="q">Mã đơn hoặc số điện thoại</label>
+        <div class="row"><input type="text" id="q" required placeholder="MTM-1001 hoặc 0912345678" style="max-width:300px">
+          <button class="btn">Tìm đơn</button></div>
+        <div id="found" style="margin-top:12px"></div>
+      </form>
+
+      <!-- Khách mua trực tiếp, chưa có đơn Online -->
+      <form class="panel" id="counterForm">
+        <h2>Bán trực tiếp tại quầy</h2>
+        <div class="field"><label for="sku">Máy bán</label><select id="sku"></select></div>
+        <div class="fields">
+          <div class="field"><label for="cName">Họ tên khách</label><input type="text" id="cName" required></div>
+          <div class="field"><label for="cPhone">Số điện thoại</label><input type="tel" id="cPhone" required></div>
+        </div>
+        <button class="btn outline">Tạo hóa đơn</button>
+      </form>
+    </div>
+
+    <!-- Hóa đơn đang xử lý (US3.3) -->
+    <section class="panel hidden stack" id="order">
+      <div class="row spread">
+        <h2 id="orderTitle" style="margin:0"></h2>
+        <span id="orderStatus"></span>
+      </div>
+      <div id="orderNote" class="hidden"></div>
+
+      <div class="two">
+        <div class="stack">
+          <div class="table-wrap"><table id="items"></table></div>
+          <div class="table-wrap"><table id="payments"></table></div>
+        </div>
+
+        <div class="stack">
+          <!-- BR09: còn phải thu = tổng tiền - đã cọc - giải ngân - các khoản đã thu -->
+          <div class="sum" id="sum"></div>
+
+          <!-- Phần thu tiền và hoàn tất chỉ hiện với đơn nhận tại cửa hàng đã thanh toán trước (xem hàm load) -->
+          <div id="counterActions" class="stack">
+          <form id="payForm" class="stack" style="border-top:1px solid var(--line); padding-top:14px">
+            <h3>Thu thêm tại quầy</h3>
+            <div class="fields">
+              <div class="field"><label for="method">Phương thức</label><select id="method"><option value="CASH">Tiền mặt</option><option value="CARD">Quẹt thẻ</option></select></div>
+              <div class="field"><label for="amount">Số tiền</label><input type="number" id="amount" required min="1"></div>
+              <div class="field full"><label for="ref">Mã chuẩn chi (khi quẹt thẻ)</label><input type="text" id="ref"></div>
+            </div>
+            <div class="row">
+              <button class="btn">Ghi nhận khoản thu</button>
+              <button type="button" class="btn outline" onclick="showQr()">Hiện mã QR cho phần còn lại</button>
+            </div>
+          </form>
+
+          <!-- FR50: mã QR động trên màn hình phụ tại quầy -->
+          <div id="qrBox" class="qr-box hidden"></div>
+
+          <div style="border-top:1px solid var(--line); padding-top:14px">
+            <button class="btn" style="width:100%" onclick="complete()">Hoàn tất, xuất kho và in phiếu</button>
+            <p class="small muted" style="margin-top:8px">Chỉ hoàn tất được khi đã thu đủ tiền và đã quét IMEI từng máy.</p>
+          </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="receipt" class="receipt hidden"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Yêu cầu hoàn tiền</h2>
+      <div class="table-wrap"><table id="refunds"></table></div>
+    </section>
+  </main>
+
+  <script src="../js/qrcode.min.js"></script>
+  <script src="../js/common.js"></script>
+  <script src="../js/admin.js"></script>
+  <script>
+    let orderId = null;          // đơn đang mở
+
+    // ---------------- Tìm đơn / tạo hóa đơn tại quầy ----------------
+    $('searchForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const orders = await api('/cashier/orders?q=' + encodeURIComponent($('q').value)).catch((err) => { alert(err.message); return []; });
+      if (orders.length === 1) return openOrder(orders[0].id);
+      // AC: không tìm thấy đơn thì Thu ngân tạo hóa đơn mới theo luồng bán tại quầy
+      $('found').innerHTML = orders.length === 0
+        ? '<p class="notice warn">Không tìm thấy đơn đang mở. Nếu khách mua trực tiếp, hãy tạo hóa đơn ở khung bên cạnh.</p>'
+        : orders.map((o) => `<button type="button" class="btn small outline" onclick="openOrder(${o.id})" style="margin:0 6px 6px 0">${o.code} - ${money(o.total)}</button>`).join('');
+    });
+
+    $('counterForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const order = await api('/cashier/orders', 'POST', { sku: $('sku').value, customer_name: $('cName').value, phone: $('cPhone').value });
+        $('cName').value = '';
+        $('cPhone').value = '';
+        loadCounterSkus();          // máy vừa bán được giữ cho hóa đơn này nên có thể đã hết
+        openOrder(order.id);
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+
+    function openOrder(id) {
+      orderId = id;
+      lastRemaining = null;
+      $('found').innerHTML = '';
+      $('receipt').classList.add('hidden');
+      $('qrBox').classList.add('hidden');
+      $('items').dataset.order = '';
+      $('amount').value = '';
+      $('ref').value = '';
+      load();
+      $('order').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    // ---------------- Hiển thị hóa đơn ----------------
+    let lastRemaining = null;    // số tiền còn phải thu ở lần tải trước, để biết ô "Số tiền" có đang để mặc định không
+    const COUNTER_STATUS = ['DA_COC', 'DA_THANH_TOAN', 'DA_XAC_NHAN'];      // các trạng thái được thu tiền tại quầy
+
+    function orderNote(kind, text) {
+      $('orderNote').classList.toggle('hidden', !text);
+      if (text) show('orderNote', kind, text);
+    }
+
+    async function load() {
+      loadRefunds();
+      if (!orderId) return;
+      const o = (await api('/cashier/orders?q=' + orderId)).find((x) => x.id === orderId);
+      if (!o) {
+        // Đơn vừa kết thúc ở nơi khác (khách hủy, quá hạn thanh toán...): khóa phần thu tiền lại
+        orderId = null;
+        $('counterActions').classList.add('hidden');
+        orderNote('warn', 'Đơn này vừa được hủy hoặc đã hoàn tất ở nơi khác nên không xử lý tại quầy nữa.');
+        return;
+      }
+      const pickup = o.delivery_type === 'PICKUP';
+      $('order').classList.remove('hidden');
+      $('orderTitle').textContent = `${o.code} - ${o.customer_name} (${o.phone})`;
+      $('orderStatus').innerHTML = statusTag(o.status) + ' <span class="tag off">' + DELIVERY[o.delivery_type] + '</span>';
+
+      // Chỉ vẽ ô IMEI một lần cho mỗi đơn để không xóa số đang nhập
+      if ($('items').dataset.order !== String(o.id)) {
+        $('items').dataset.order = o.id;
+        $('items').innerHTML = '<tr><th>Sản phẩm</th><th class="num">Giá</th><th>IMEI máy xuất kho</th></tr>' +
+          o.items.map((item) => `
+            <tr><td>${esc(item.product_name)}</td><td class="num">${money(item.unit_price)}</td>
+                <td>${pickup ? '<input type="text" class="imei" maxlength="15" inputmode="numeric" placeholder="15 chữ số">'
+                             : '<span class="small muted">Kho nhập khi đóng gói</span>'}</td></tr>`).join('');
+      }
+
+      // Ô "Số tiền" mặc định bằng phần còn phải thu và đi theo khi số này đổi (tiền QR về, Thu ngân xác nhận khoản lệch...),
+      // trừ khi Thu ngân đã tự sửa hoặc đang gõ
+      const box = $('amount');
+      const untouched = lastRemaining === null || box.value === '' || Number(box.value) === lastRemaining;
+      if (untouched && document.activeElement !== box) box.value = o.remaining > 0 ? o.remaining : '';
+      lastRemaining = o.remaining;
+
+      $('payments').innerHTML = '<tr><th>Khoản thanh toán</th><th class="num">Số tiền</th><th>Trạng thái</th><th></th></tr>' +
+        (o.payments.length === 0 ? '<tr><td colspan="4" class="muted">Chưa có khoản thanh toán nào.</td></tr>' : '') +
+        o.payments.map((p) => {
+          const [label, kind] = PAY_STATUS[p.status];
+          const amount = p.received !== null && p.received !== p.amount ? `${money(p.received)}<br><span class="small muted">cần ${money(p.amount)}</span>` : money(p.amount);
+          return `<tr><td>${PAY_METHOD[p.method]}${p.ref ? '<br><span class="small muted">' + esc(p.ref) + '</span>' : ''}</td>
+                      <td class="num">${amount}</td><td><span class="tag ${kind}">${label}</span></td>
+                      <td>${p.status === 'MISMATCH' ? `<button class="btn small" onclick="confirmMismatch(${p.id})">Xác nhận thực nhận</button>` : ''}</td></tr>`;
+        }).join('');
+
+      $('sum').innerHTML = `
+        <span>Tổng tiền</span><span class="price">${money(o.total)}</span>
+        <span>Đã thu (cọc, giải ngân, tại quầy)</span><span>${money(o.paid)}</span>
+        <span class="total">${pickup ? 'Còn phải thu' : 'Thu hộ khi giao (COD)'}</span><span class="total">${money(o.remaining)}</span>`;
+      if (o.remaining <= 0) $('qrBox').classList.add('hidden');
+
+      // Nói rõ đơn đang chờ gì, và chỉ hiện phần thu tiền, hoàn tất khi đơn xử lý được tại quầy
+      $('counterActions').classList.toggle('hidden', !pickup || !COUNTER_STATUS.includes(o.status));
+      if (o.status === 'THANH_TOAN_LECH') {
+        orderNote('warn', 'Khách chuyển khoản lệch số tiền. Hãy đối chiếu sao kê rồi bấm "Xác nhận thực nhận" ở khoản thanh toán bên dưới.');
+      } else if (o.status === 'MOI_TAO' || o.status === 'CHO_THANH_TOAN') {
+        orderNote('warn', 'Khách chưa chuyển khoản trả trước cho đơn này nên chưa thu tiền tại quầy được. Mời khách quét mã QR của đơn, hoặc tạo hóa đơn mới ở khung "Bán trực tiếp tại quầy".');
+      } else if (!pickup) {
+        orderNote('info', 'Đơn giao tận nơi: Kho đóng gói, bàn giao vận chuyển và đơn vị vận chuyển thu hộ phần còn lại. Thu ngân không thu tiền và không hoàn tất đơn này tại quầy.');
+      } else if (o.status !== 'DA_XAC_NHAN') {
+        orderNote('info', 'Sale chưa gọi xác nhận đơn này. Bạn có thể thu tiền trước; nút "Hoàn tất" dùng được sau khi Sale bấm "Đã gọi xác nhận" ở trang Đơn hàng.');
+      } else {
+        orderNote('', '');
+      }
+    }
+
+    // ---------------- Thu tiền (Split Payment - FR49) ----------------
+    $('payForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      act(async () => {
+        const o = await api(`/orders/${orderId}/payments`, 'POST', { method: $('method').value, amount: Number($('amount').value), ref: $('ref').value });
+        $('amount').value = o.remaining > 0 ? o.remaining : '';
+        lastRemaining = o.remaining;
+        $('ref').value = '';
+      });
+    });
+
+    async function showQr() {
+      if (!orderId) return;
+      try {
+        const qr = await api(`/cashier/orders/${orderId}/qr`, 'POST');
+        const image = await qrImage(qr.qr_text);
+        $('qrBox').classList.remove('hidden');
+        $('qrBox').innerHTML = `<p>Mời khách quét mã để chuyển <b>${money(qr.amount)}</b></p>
+          <img src="${image}" alt="Mã QR chuyển khoản"><p class="small muted">Nội dung: ${esc(qr.content)}. Hóa đơn tự gạch nợ khi tiền về.</p>`;
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    const confirmMismatch = (id) => act(() => api(`/cashier/payments/${id}/confirm`, 'POST'));
+
+    // ---------------- Hoàn tất: xuất kho, kích hoạt bảo hành, in phiếu (FR51) ----------------
+    async function complete() {
+      if (!orderId) return;
+      try {
+        const imeis = [...document.querySelectorAll('.imei')].map((el) => el.value.trim());
+        const o = await api(`/cashier/orders/${orderId}/complete`, 'POST', { imeis });
+        $('receipt').classList.remove('hidden');
+        $('receipt').innerHTML = `
+          <h3>Minh Trí Mobile - Phiếu xuất kho kiêm bảo hành</h3>
+          <p>Đơn ${o.code}, ngày ${time(new Date().toISOString())}<br>Khách hàng: ${esc(o.customer_name)} - ${esc(o.phone)}</p>
+          <table><tr><th>Sản phẩm</th><th>IMEI</th><th class="num">Giá</th><th>Bảo hành đến</th></tr>
+            ${o.items.map((i) => `<tr><td>${esc(i.product_name)}</td><td>${esc(i.imei)}</td><td class="num">${money(i.unit_price)}</td><td>${day(i.warranty_until)}</td></tr>`).join('')}
+          </table>
+          <p style="margin-top:10px">Tổng tiền: <b>${money(o.total)}</b>. Đã thanh toán đủ.</p>
+          <button class="btn small outline" onclick="window.print()">In phiếu</button>`;
+        $('orderStatus').innerHTML = statusTag(o.status);
+        // Đơn đã xong: khóa phần thu tiền và nút hoàn tất, chỉ để lại phiếu để in
+        orderId = null;
+        $('counterActions').classList.add('hidden');
+        orderNote('ok', `Đơn ${o.code} đã hoàn tất: máy đã xuất kho và bảo hành đã được kích hoạt.`);
+        document.querySelectorAll('.imei').forEach((el) => { el.disabled = true; });
+        loadCounterSkus();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // ---------------- Hoàn tiền (BR08) ----------------
+    async function loadRefunds() {
+      const rows = await api('/cashier/refunds');
+      $('refunds').innerHTML = rows.length === 0
+        ? '<tr><td class="muted">Không có yêu cầu hoàn tiền.</td></tr>'
+        : '<tr><th>Đơn hàng</th><th>Khách hàng</th><th class="num">Số tiền</th><th>Lý do</th><th>Trạng thái</th><th></th></tr>' +
+          rows.map((r) => `
+            <tr><td><b>${r.order_code}</b></td><td>${esc(r.customer_name)}<br><span class="small muted">${esc(r.phone)}</span></td>
+                <td class="num">${money(r.amount)}</td><td>${esc(r.reason)}</td>
+                <td><span class="tag ${r.status === 'DONE' ? 'ok' : 'warn'}">${r.status === 'DONE' ? 'Đã hoàn tiền' : 'Chờ hoàn tiền'}</span></td>
+                <td>${r.status === 'PENDING' ? `<button class="btn small" onclick="refundDone(${r.id})">Đã hoàn tiền</button>` : ''}</td></tr>`).join('');
+    }
+    const refundDone = (id) => act(() => api(`/cashier/refunds/${id}/done`, 'POST'));
+
+    // Danh sách máy còn hàng cho ô "Bán trực tiếp tại quầy"
+    async function loadCounterSkus() {
+      const products = await api('/admin/products');
+      $('sku').innerHTML = products.flatMap((p) => p.variants.filter((v) => v.atp > 0).map((v) =>
+        `<option value="${v.sku}">${esc(p.model)} ${esc(v.storage)} ${esc(v.color)} (${esc(v.condition)}) - ${money(v.price)}</option>`)).join('');
+    }
+
+    loadCounterSkus();
+    load();
+    setInterval(load, 3000);       // cập nhật khi tiền QR về hoặc có yêu cầu hoàn tiền mới
+  </script>
+</body>
+</html>

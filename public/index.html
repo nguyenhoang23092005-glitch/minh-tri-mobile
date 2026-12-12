@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Minh Trí Mobile - Điện thoại mới và Likenew</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap">
+    <h1 class="sr-only">Điện thoại tại Minh Trí Mobile</h1>
+
+    <!-- FR04: bộ lọc theo hãng, khoảng giá, dung lượng, tình trạng máy -->
+    <form class="filters" id="filters">
+      <div class="field"><label for="brand">Hãng</label><select id="brand"><option value="">Tất cả hãng</option></select></div>
+      <div class="field"><label for="price">Khoảng giá</label>
+        <select id="price">
+          <option value="">Mọi mức giá</option>
+          <option value="0-10000000">Dưới 10 triệu</option>
+          <option value="10000000-20000000">10 đến 20 triệu</option>
+          <option value="20000000-30000000">20 đến 30 triệu</option>
+        </select>
+      </div>
+      <div class="field"><label for="storage">Dung lượng</label><select id="storage"><option value="">Mọi dung lượng</option></select></div>
+      <div class="field"><label for="condition">Tình trạng máy</label><select id="condition"><option value="">Mới và Likenew</option></select></div>
+      <button type="reset" class="btn outline">Bỏ lọc</button>
+    </form>
+
+    <div id="searchNote" class="row spread hidden" style="margin-bottom:12px"></div>
+    <div id="list" class="grid"></div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    renderHeader('home');
+
+    // Vẽ thẻ sản phẩm: hình máy, tên, giá thấp nhất, chấm màu các biến thể, nhãn tồn kho (FR05)
+    function card(p) {
+      const first = p.variants[0];
+      const visual = p.image_url
+        ? `<img class="photo" style="width:84px" src="${esc(p.image_url)}" alt="">`
+        : `<div class="phone" style="--c:${first.color_hex}"></div>`;
+      const dots = [...new Set(p.variants.map((v) => v.color_hex))].map((hex) => `<span class="dot" style="background:${hex}"></span>`).join('');
+      const stock = p.in_stock
+        ? '<span class="tag ok">Còn hàng tại cửa hàng</span>'
+        : '<span class="tag warn">Tạm hết, tìm hàng trong 10-30 phút</span>';
+      return `
+        <a class="product-card" href="product.html?id=${p.id}">
+          ${visual}
+          <div>
+            <div class="brand">${esc(p.brand)}</div>
+            <div class="name">${esc(p.model)}</div>
+            <div class="from">từ <span class="price">${money(p.min_price)}</span></div>
+            ${stock}
+            <div class="dots">${dots}</div>
+          </div>
+        </a>`;
+    }
+
+    // Đổ các lựa chọn vào ô lọc từ dữ liệu thật (chạy một lần khi mở trang)
+    function fillOptions(products) {
+      const variants = products.flatMap((p) => p.variants);
+      const add = (id, values) => values.sort().forEach((v) => $(id).insertAdjacentHTML('beforeend', `<option>${esc(v)}</option>`));
+      add('brand', [...new Set(products.map((p) => p.brand))]);
+      add('storage', [...new Set(variants.map((v) => v.storage))]);
+      add('condition', [...new Set(variants.map((v) => v.condition))]);
+    }
+
+    async function load() {
+      const [min, max] = $('price').value.split('-');
+      const query = new URLSearchParams({ brand: $('brand').value, storage: $('storage').value, condition: $('condition').value });
+      if (keyword) query.set('q', keyword);              // từ khóa gõ ở ô tìm kiếm trên đầu trang
+      if (min) query.set('price_min', min);
+      if (max) query.set('price_max', max);
+
+      const products = await api('/products?' + query);
+      $('list').innerHTML = products.length
+        ? products.map(card).join('')
+        : `<p class="notice info">Không tìm thấy sản phẩm phù hợp. ${keyword ? 'Hãy thử từ khóa khác như "iPhone", "Samsung"' : 'Hãy bỏ bớt điều kiện lọc'}.</p>`;
+      $('searchNote').classList.toggle('hidden', !keyword);
+      $('searchNote').innerHTML = keyword
+        ? `<h2 style="margin:0">Kết quả cho "${esc(keyword)}": ${products.length} mẫu máy</h2><a href="index.html">Xem tất cả điện thoại</a>`
+        : '';
+      return products;
+    }
+
+    const keyword = (param('q') || '').trim();
+    if (keyword) document.title = `Tìm "${keyword}" - Minh Trí Mobile`;
+    // Danh sách lựa chọn của bộ lọc lấy từ toàn bộ sản phẩm, không chỉ kết quả tìm kiếm
+    load();
+    api('/products').then(fillOptions);
+    $('filters').addEventListener('change', load);
+    $('filters').addEventListener('reset', () => setTimeout(load));
+  </script>
+</body>
+</html>

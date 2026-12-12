@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đóng gói, giao vận - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack">
+    <!-- US5.2 (cơ bản): gán IMEI, đính kèm video đóng gói, nhập mã vận đơn thủ công -->
+    <section>
+      <h2>Đơn giao tận nơi cần đóng gói</h2>
+      <div id="toPack" class="stack"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Đang giao</h2>
+      <div class="table-wrap"><table id="shipping"></table></div>
+    </section>
+  </main>
+
+  <script src="../js/common.js"></script>
+  <script src="../js/admin.js"></script>
+  <script>
+    let lastKey = null;
+
+    async function load() {
+      const { orders } = await api('/admin/orders');
+      const toPack = orders.filter((o) => o.status === 'DA_XAC_NHAN' && o.delivery_type !== 'PICKUP');
+      const shipping = orders.filter((o) => o.status === 'DANG_GIAO');
+
+      // Chỉ vẽ lại biểu mẫu khi danh sách đơn thay đổi, để không xóa dữ liệu nhân viên đang nhập dở
+      const key = toPack.map((o) => o.id).join(',');
+      if (key !== lastKey) {
+        lastKey = key;
+        $('toPack').innerHTML = toPack.length === 0
+          ? '<p class="panel muted">Không có đơn nào chờ đóng gói.</p>'
+          : toPack.map((o) => `
+            <form class="panel" onsubmit="ship(event, ${o.id})">
+              <div class="row spread">
+                <h3 style="margin:0">${o.code} - ${esc(o.customer_name)} (${esc(o.phone)})</h3>
+                <span class="tag info">${DELIVERY[o.delivery_type]}</span>
+              </div>
+              <p class="small muted">Giao đến: ${esc(o.address)}. Thu hộ COD: ${money(o.remaining)}</p>
+              <div class="fields">
+                ${o.items.map((item) => `
+                  <div class="field"><label>IMEI của ${esc(item.product_name)}</label>
+                    <input type="text" name="imei" required pattern="[0-9]{15}" maxlength="15" inputmode="numeric" placeholder="15 chữ số"></div>`).join('')}
+                <div class="field"><label>Link video đóng gói, niêm phong</label><input type="url" name="video" required placeholder="https://..."></div>
+                <div class="field"><label>Đơn vị vận chuyển</label><select name="carrier"><option>GHTK</option><option>Viettel Post</option></select></div>
+                <div class="field"><label>Mã vận đơn</label><input type="text" name="tracking" required></div>
+              </div>
+              <p class="small muted">Đơn được gửi với bảo hiểm 100% giá trị và yêu cầu đồng kiểm khi giao (BR01).</p>
+              <button class="btn">Xác nhận đóng gói và bàn giao vận chuyển</button>
+            </form>`).join('');
+      }
+
+      $('shipping').innerHTML = shipping.length === 0
+        ? '<tr><td class="muted">Không có đơn nào đang giao.</td></tr>'
+        : '<tr><th>Mã đơn</th><th>Khách hàng</th><th>Địa chỉ</th><th class="num">Thu hộ COD</th><th></th></tr>' +
+          shipping.map((o) => `
+            <tr>
+              <td><b>${o.code}</b></td>
+              <td>${esc(o.customer_name)}<br><span class="small muted">${esc(o.phone)}</span></td>
+              <td>${esc(o.address)}</td>
+              <td class="num">${money(o.remaining)}</td>
+              <td><button class="btn small" onclick="delivered(${o.id})">Giao thành công, đã đồng kiểm</button></td>
+            </tr>`).join('');
+    }
+
+    function ship(event, id) {
+      event.preventDefault();
+      const form = event.target;
+      const body = {
+        imeis: [...form.querySelectorAll('[name=imei]')].map((el) => el.value.trim()),
+        packing_video_url: form.video.value,
+        carrier: form.carrier.value,
+        tracking_no: form.tracking.value
+      };
+      act(() => api(`/orders/${id}/shipments`, 'POST', body));
+    }
+
+    const delivered = (id) => act(() => api(`/orders/${id}/delivered`, 'POST'));
+
+    load();
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>

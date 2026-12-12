@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đăng nhập - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <!-- Đăng nhập chung (v1.7.0): khách nhập số điện thoại, nhân viên nhập tên đăng nhập, cùng một form.
+       Máy chủ nhận ra loại tài khoản và trả về trang cần chuyển tới. Tài khoản khách là tùy chọn: không đăng nhập vẫn đặt hàng được. -->
+  <main class="wrap auth-page">
+    <div class="panel">
+      <div class="tabs" id="tabs">
+        <button type="button" id="tabBtnLogin" onclick="view('login')">Đăng nhập</button>
+        <button type="button" id="tabBtnRegister" onclick="view('register')">Tạo tài khoản</button>
+      </div>
+
+      <!-- Đăng nhập -->
+      <form id="loginForm" data-view="login">
+        <!-- Chỉ hiện khi mở trang với ?demo và máy chủ bật ENABLE_QUICK_LOGIN: chọn tài khoản mẫu để điền sẵn khi chạy thử đồ án -->
+        <div class="field hidden" id="quickField">
+          <label for="samples">Điền nhanh tài khoản (bản demo)</label>
+          <select id="samples"></select>
+        </div>
+        <div class="field"><label for="identifier">Số điện thoại hoặc tên đăng nhập</label>
+          <input type="text" id="identifier" required autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <div class="field">
+          <div class="label-row"><label for="password">Mật khẩu</label>
+            <a href="#" id="forgotLink" onclick="view('forgot'); return false">Quên mật khẩu?</a></div>
+          <input type="password" id="password" required autocomplete="current-password"></div>
+        <button class="btn" id="submit" style="width:100%">Đăng nhập</button>
+        <p class="small muted" style="margin-top:12px">Chưa có tài khoản? <a href="#" onclick="view('register'); return false">Tạo tài khoản</a>.
+          Không có tài khoản vẫn đặt hàng được.</p>
+      </form>
+
+      <!-- Tạo tài khoản: chỉ dành cho khách. Tài khoản nhân viên do Chủ cửa hàng tạo ở trang Nhân viên. -->
+      <form id="registerForm" data-view="register">
+        <div class="field"><label for="rName">Họ tên</label><input type="text" id="rName" required autocomplete="name"></div>
+        <div class="field"><label for="rPhone">Số điện thoại</label><input type="tel" id="rPhone" required placeholder="0912345678" autocomplete="username">
+          <span class="small muted">Dùng để đăng nhập và để cửa hàng liên hệ khi giao máy.</span></div>
+        <div class="field"><label for="rPassword">Mật khẩu (từ 6 ký tự)</label><input type="password" id="rPassword" required minlength="6" autocomplete="new-password"></div>
+        <div class="field"><label for="rPassword2">Nhập lại mật khẩu</label><input type="password" id="rPassword2" required autocomplete="new-password"></div>
+        <button class="btn" style="width:100%">Tạo tài khoản</button>
+        <p class="small muted" style="margin-top:12px">Đã có tài khoản? <a href="#" onclick="view('login'); return false">Đăng nhập</a></p>
+      </form>
+
+      <!-- Quên mật khẩu, bước 1: nhập số điện thoại (khách) hoặc tên đăng nhập (nhân viên) -->
+      <form id="forgotForm" data-view="forgot">
+        <h2 class="auth-title">Lấy lại mật khẩu</h2>
+        <p class="small muted">Khách hàng nhập số điện thoại để nhận mã OTP qua SMS. Nhân viên nhập tên đăng nhập để gửi yêu cầu cho Chủ cửa hàng.</p>
+        <div class="field"><label for="fIdentifier">Số điện thoại hoặc tên đăng nhập</label>
+          <input type="text" id="fIdentifier" required autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <button class="btn" style="width:100%">Tiếp tục</button>
+        <p class="small muted" style="margin-top:12px"><a href="#" onclick="view('login'); return false">Quay lại đăng nhập</a></p>
+      </form>
+
+      <!-- Quên mật khẩu, bước 2 của khách: nhập OTP và mật khẩu mới -->
+      <form id="otpForm" data-view="otp">
+        <h2 class="auth-title">Đặt mật khẩu mới</h2>
+        <p class="small muted" id="otpNote"></p>
+        <div class="field"><label for="otp">Mã OTP (6 số)</label>
+          <input type="text" id="otp" required inputmode="numeric" maxlength="6" pattern="\d{6}" autocomplete="one-time-code"></div>
+        <div class="field"><label for="nPassword">Mật khẩu mới (từ 6 ký tự)</label><input type="password" id="nPassword" required minlength="6" autocomplete="new-password"></div>
+        <div class="field"><label for="nPassword2">Nhập lại mật khẩu mới</label><input type="password" id="nPassword2" required autocomplete="new-password"></div>
+        <button class="btn" style="width:100%">Đặt mật khẩu mới và đăng nhập</button>
+        <p class="small muted" style="margin-top:12px">Chưa nhận được mã?
+          <button type="button" class="linklike" id="resend" onclick="sendOtp()">Gửi lại mã</button></p>
+      </form>
+
+      <!-- Quên mật khẩu, nhân viên: đã gửi yêu cầu -->
+      <div id="sentBox" data-view="sent">
+        <h2 class="auth-title">Đã gửi yêu cầu</h2>
+        <p id="sentNote"></p>
+        <p class="small muted">Chủ cửa hàng sẽ xác nhận đúng là bạn (gặp trực tiếp hoặc gọi điện), rồi đưa bạn một mật khẩu tạm.
+          Đăng nhập bằng mật khẩu tạm, hệ thống sẽ yêu cầu bạn đặt mật khẩu mới ngay.</p>
+        <p class="small muted" style="margin-top:12px"><a href="#" onclick="view('login'); return false">Quay lại đăng nhập</a>
+          · <a href="#" onclick="view('recover'); return false">Tôi là Chủ cửa hàng, có mã khôi phục</a></p>
+      </div>
+
+      <!-- Chủ cửa hàng dùng mã khôi phục -->
+      <form id="recoverForm" data-view="recover">
+        <h2 class="auth-title">Dùng mã khôi phục</h2>
+        <p class="small muted">Dành cho Chủ cửa hàng. Mỗi mã khôi phục (tạo ở trang Nhân viên) chỉ dùng được một lần.</p>
+        <div class="field"><label for="kUsername">Tên đăng nhập</label>
+          <input type="text" id="kUsername" required autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+        <div class="field"><label for="kCode">Mã khôi phục</label>
+          <input type="text" id="kCode" required placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+        <div class="field"><label for="kPassword">Mật khẩu mới (từ 6 ký tự)</label><input type="password" id="kPassword" required minlength="6" autocomplete="new-password"></div>
+        <div class="field"><label for="kPassword2">Nhập lại mật khẩu mới</label><input type="password" id="kPassword2" required autocomplete="new-password"></div>
+        <button class="btn" style="width:100%">Đặt mật khẩu mới và đăng nhập</button>
+        <p class="small muted" style="margin-top:12px"><a href="#" onclick="view('login'); return false">Quay lại đăng nhập</a></p>
+      </form>
+
+      <div id="message" class="hidden" style="margin-top:12px" role="status"></div>
+    </div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    renderHeader('login');
+
+    // Sau khi khách đăng nhập thì về trang đang làm dở (ví dụ giỏ hàng). Chỉ nhận tên trang của chính Website,
+    // không nhận địa chỉ bên ngoài, để đường dẫn đăng nhập không bị lợi dụng chuyển khách sang trang khác.
+    const next = /^[a-z]+\.html$/.test(param('next') || '') ? param('next') : 'account.html';
+    // Khách đã đăng nhập mà mở lại trang này: được gửi tới từ trang cần tài khoản thì đi tiếp luôn,
+    // còn mở thẳng thì vẫn hiện form (ví dụ nhân viên đăng nhập trên máy đang có tài khoản khách)
+    const signedIn = getCustomer();
+    if (signedIn && param('next')) location.replace(next);
+
+    // Chế độ demo (?demo): hiện ô điền nhanh tài khoản nhân viên. Nhớ trong thẻ này để đăng xuất xong vẫn còn.
+    if (param('demo') !== null) session.setItem('demo', '1');
+    const DEMO = session.getItem('demo') === '1';
+
+    const isPhone = (text) => /^0\d{9}$/.test(text);
+
+    function message(kind, text) {
+      $('message').classList.remove('hidden');
+      show('message', kind, text);
+    }
+    const fail = (text) => message('bad', text);
+
+    // Chuyển giữa các khung: login | register | forgot | otp | sent | recover
+    function view(name) {
+      document.querySelectorAll('[data-view]').forEach((el) => el.classList.toggle('hidden', el.dataset.view !== name));
+      $('tabs').classList.toggle('hidden', name !== 'login' && name !== 'register');
+      $('tabBtnLogin').classList.toggle('active', name === 'login');
+      $('tabBtnRegister').classList.toggle('active', name === 'register');
+      $('message').classList.add('hidden');
+      document.title = { login: 'Đăng nhập', register: 'Tạo tài khoản', recover: 'Dùng mã khôi phục' }[name] || 'Lấy lại mật khẩu';
+      document.title += ' - Minh Trí Mobile';
+      // Mang sẵn những gì đã gõ sang khung kế tiếp
+      if (name === 'forgot' && !$('fIdentifier').value) $('fIdentifier').value = $('identifier').value.trim();
+      if (name === 'recover' && !$('kUsername').value) $('kUsername').value = isPhone($('fIdentifier').value.trim()) ? '' : $('fIdentifier').value.trim();
+      const first = document.querySelector(`[data-view="${name}"] input:not([type=hidden])`);
+      if (first && !first.closest('.hidden') && name !== 'login') first.focus();
+    }
+    view(param('tab') === 'register' ? 'register' : 'login');
+
+    if (signedIn) {
+      $('message').classList.remove('hidden');
+      $('message').className = 'notice info';
+      $('message').innerHTML = `Bạn đang đăng nhập tài khoản khách hàng ${esc(signedIn.full_name)}. <a href="account.html">Vào trang tài khoản</a>`;
+    }
+
+    // Vừa bị đưa về đây vì phiên quản trị hết hạn hoặc vừa đổi mật khẩu ở máy khác: nói rõ lý do
+    const flash = session.getItem('flash');
+    if (flash) {
+      session.removeItem('flash');
+      message('warn', flash);
+    }
+
+    // ---------------- Đăng nhập ----------------
+    // Khách: lưu token khách (localStorage) rồi về trang đang làm dở.
+    // Nhân viên: lưu token vào sessionStorage (mỗi thẻ một phiên), vào trang quản trị theo vai trò mà máy chủ trả về.
+    function enterCustomer(result) {
+      setCustomer(result.customer, result.token);
+      location.href = next;
+    }
+    function enterStaff(result, password) {
+      session.setItem('token', result.token);
+      session.setItem('user', JSON.stringify(result.user));
+      if (DEMO && password) rememberLogin(result.user.username, password);
+      location.href = result.redirect;
+    }
+
+    $('loginForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const identifier = $('identifier').value.trim();
+      const password = $('password').value;
+      $('submit').disabled = true;
+      try {
+        const result = await api('/auth/login-any', 'POST', { identifier, password });
+        if (result.kind === 'customer') enterCustomer(result); else enterStaff(result, password);
+      } catch (err) {
+        $('submit').disabled = false;
+        // Mật khẩu ô điền nhanh đã nhớ không còn đúng (vừa được đặt lại ở máy khác): quên đi để lần sau không điền sai
+        const known = getQuickLogins().find((a) => a.username === identifier);
+        if (known && known.password === password && err.status === 401) {
+          saveQuickLogins(getQuickLogins().filter((a) => a.username !== identifier));
+          if (DEMO) drawAccounts(ACCOUNTS);
+        }
+        fail(err.message);
+      }
+    });
+
+    $('registerForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if ($('rPassword').value !== $('rPassword2').value) return fail('Hai lần nhập mật khẩu chưa giống nhau.');
+      try {
+        enterCustomer(await api('/customers/register', 'POST', { full_name: $('rName').value.trim(), phone: $('rPhone').value.trim(), password: $('rPassword').value }));
+      } catch (err) {
+        if (err.code === 'PHONE_TAKEN') {
+          // Số này đã có tài khoản: chuyển sang khung Đăng nhập, điền sẵn số điện thoại
+          view('login');
+          $('identifier').value = $('rPhone').value.trim();
+          $('password').focus();
+        }
+        fail(err.message);
+      }
+    });
+
+    // ---------------- Quên mật khẩu ----------------
+    let otpPhone = '';
+    let resendTimer = null;
+
+    // Đếm ngược 60 giây trước khi cho gửi lại mã (máy chủ cũng chặn gửi lại trong 1 phút)
+    function startResendCountdown() {
+      let left = 60;
+      clearInterval(resendTimer);
+      $('resend').disabled = true;
+      $('resend').textContent = `Gửi lại mã (${left} giây)`;
+      resendTimer = setInterval(() => {
+        left--;
+        if (left > 0) { $('resend').textContent = `Gửi lại mã (${left} giây)`; return; }
+        clearInterval(resendTimer);
+        $('resend').disabled = false;
+        $('resend').textContent = 'Gửi lại mã';
+      }, 1000);
+    }
+
+    async function sendOtp() {
+      try {
+        const result = await api('/customers/password/otp', 'POST', { phone: otpPhone });
+        $('otpNote').textContent = result.message;
+        startResendCountdown();
+        return true;
+      } catch (err) {
+        fail(err.message);
+        return false;
+      }
+    }
+
+    $('forgotForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const identifier = $('fIdentifier').value.trim();
+      if (isPhone(identifier)) {
+        otpPhone = identifier;
+        view('otp');
+        if (!(await sendOtp())) view('forgot');
+        return;
+      }
+      if (/^\d+$/.test(identifier)) return fail('Số điện thoại gồm 10 chữ số, bắt đầu bằng số 0.');
+      try {
+        const result = await api('/auth/forgot', 'POST', { username: identifier });
+        view('sent');
+        $('sentNote').textContent = result.message;
+      } catch (err) {
+        fail(err.message);
+      }
+    });
+
+    $('otpForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if ($('nPassword').value !== $('nPassword2').value) return fail('Hai lần nhập mật khẩu chưa giống nhau.');
+      try {
+        enterCustomer(await api('/customers/password/reset', 'POST',
+          { phone: otpPhone, otp: $('otp').value.trim(), new_password: $('nPassword').value }));
+      } catch (err) {
+        fail(err.message);
+      }
+    });
+
+    $('recoverForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if ($('kPassword').value !== $('kPassword2').value) return fail('Hai lần nhập mật khẩu chưa giống nhau.');
+      try {
+        const result = await api('/auth/recover', 'POST',
+          { username: $('kUsername').value.trim(), code: $('kCode').value, new_password: $('kPassword').value });
+        session.setItem('flash', `Đã đặt mật khẩu mới. Bạn còn ${result.remaining} mã khôi phục chưa dùng`
+          + (result.remaining <= 2 ? ': nên tạo bộ mã mới ở trang Nhân viên.' : '.'));
+        enterStaff(result);
+      } catch (err) {
+        fail(err.message);
+      }
+    });
+
+    // ---------------- Điền nhanh tài khoản (chỉ ở chế độ demo) ----------------
+    // Tài khoản mẫu có sẵn trong database/minhtri_mobile.sql (mật khẩu mẫu ai cũng biết nên điền sẵn được)
+    const SAMPLES = [
+      { role: 'ADMIN', username: 'admin', password: 'admin123' },
+      { role: 'SALE', username: 'sale1', password: '123456' },
+      { role: 'SALE', username: 'sale2', password: '123456' },
+      { role: 'KHO', username: 'kho1', password: '123456' },
+      { role: 'THUNGAN', username: 'thungan1', password: '123456' },
+      { role: 'MARKETING', username: 'mkt1', password: '123456' }
+    ];
+    const isSample = (username) => SAMPLES.some((a) => a.username === username);
+    let ACCOUNTS = [];
+
+    // Mật khẩu điền sẵn lấy theo thứ tự: mật khẩu trình duyệt này đã nhớ, rồi tới mật khẩu mẫu
+    function drawAccounts(list) {
+      const remembered = getQuickLogins();
+      ACCOUNTS = list.map((a) => {
+        const r = remembered.find((x) => x.username === a.username);
+        const sample = SAMPLES.find((x) => x.username === a.username);
+        return { username: a.username, role: a.role, password: (r && r.password) || (sample && sample.password) };
+      });
+      const option = (a) => `<option value="${esc(a.username)}">${ROLE_NAME[a.role] || esc(a.role)} - ${esc(a.username)}${a.password ? '' : ' (tự nhập mật khẩu)'}</option>`;
+      const samples = ACCOUNTS.filter((a) => isSample(a.username));
+      const others = ACCOUNTS.filter((a) => !isSample(a.username));
+      $('samples').innerHTML = '<option value="">Chọn tài khoản để điền sẵn...</option>'
+        + `<optgroup label="Tài khoản mẫu">${samples.map(option).join('')}</optgroup>`
+        + (others.length ? `<optgroup label="Nhân viên khác">${others.map(option).join('')}</optgroup>` : '');
+    }
+
+    if (DEMO) {
+      // Máy chủ tắt ENABLE_QUICK_LOGIN (bản chạy thật) thì API báo 404 và ô này không hiện
+      api('/auth/quick-logins').then((list) => {
+        $('quickField').classList.remove('hidden');
+        drawAccounts(list);
+      }, () => {});
+      $('samples').addEventListener('change', () => {
+        const account = ACCOUNTS.find((a) => a.username === $('samples').value);
+        if (!account) return;
+        $('identifier').value = account.username;
+        $('password').value = account.password || '';
+        if (account.password) {
+          $('message').classList.add('hidden');
+          $('submit').focus();
+        } else {
+          message('info', `Trình duyệt này chưa biết mật khẩu của ${account.username}. Nhập mật khẩu một lần, từ lần sau sẽ được điền sẵn.`);
+          $('password').focus();
+        }
+      });
+      $('identifier').addEventListener('input', () => {
+        $('samples').value = ACCOUNTS.some((a) => a.username === $('identifier').value) ? $('identifier').value : '';
+      });
+    }
+  </script>
+</body>
+</html>

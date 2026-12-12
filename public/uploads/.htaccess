@@ -1,0 +1,5 @@
+# Thư mục chứa ảnh sản phẩm tải lên từ trang quản trị. Chỉ phục vụ tệp ảnh, không chạy mã PHP ở đây.
+<FilesMatch "\.(php\d?|phtml|phar)$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

@@ -1,0 +1,18 @@
+# Ảnh sản phẩm tải lên từ trang quản trị: là dữ liệu của từng máy, không đưa lên GitHub
+public/uploads/products/
+
+# Bản đóng gói và tệp tạm
+*.zip
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Gói đưa lên host có config.php chứa mật khẩu CSDL và khóa bí mật thật: tuyệt đối không đưa lên GitHub
+minh-tri-mobile-host/
+tai_len_htdocs/
+cap-nhat-host-*/
+
+# Tệp trạng thái của công cụ deploy FTP (chỉ nằm trên host)
+.ftp-deploy-sync-state.json

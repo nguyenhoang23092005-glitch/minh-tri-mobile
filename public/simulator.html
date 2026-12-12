@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trang giả lập POS, ngân hàng, tin nhắn - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="topbar"><div class="inner">
+    <a class="logo" href="index.html">Minh Trí <span>Mobile</span></a>
+    <span class="tag warn">Công cụ giả lập, chỉ dùng khi demo và kiểm thử</span>
+    <nav><a href="index.html">Website</a><a href="login.html?demo">Quản trị</a></nav>
+  </div></header>
+
+  <main class="wrap">
+    <p class="muted" style="max-width:760px">Đồ án không có phần mềm POS và tài khoản ngân hàng thật. Trang này đóng vai các hệ thống bên ngoài:
+      nó ký gói tin bằng khóa bí mật rồi đưa vào phần xử lý Webhook của Website, với cùng nội dung và chữ ký mà POS và ngân hàng thật sẽ gửi.</p>
+
+    <div class="sim-grid">
+      <!-- ========== POS giả lập (US1.2) ========== -->
+      <section class="panel">
+        <h2>Phần mềm POS</h2>
+        <form id="posForm">
+          <div class="field"><label for="sku">Biến thể</label><select id="sku" onchange="fillPos()"></select></div>
+          <p class="small muted" id="posNow" style="margin:-6px 0 12px"></p>
+          <div class="fields">
+            <div class="field"><label for="price">Giá bán mới</label><input type="number" id="price" min="1" step="1"></div>
+            <div class="field"><label for="stock">Tồn kho mới</label><input type="number" id="stock" min="0" step="1"></div>
+          </div>
+          <label class="check field"><input type="checkbox" id="posBad"> <span>Gửi với chữ ký sai (thử trường hợp giả mạo)</span></label>
+          <button class="btn">Cập nhật trên POS</button>
+        </form>
+        <div id="posNote" class="hidden" style="margin-top:12px"></div>
+        <details class="hidden" id="posRaw" style="margin-top:8px"><summary class="small muted">Gói tin đã gửi và phản hồi của Website (JSON)</summary>
+          <pre class="out" id="posOut"></pre></details>
+      </section>
+
+      <!-- ========== Ngân hàng giả lập (US3.2) ========== -->
+      <section class="panel">
+        <h2>Ngân hàng</h2>
+        <form id="bankForm">
+          <div class="field"><label for="pending">Mã QR đang chờ thanh toán</label><select id="pending" onchange="fillBank()"></select></div>
+          <div class="field"><label for="amount">Số tiền khách chuyển</label><input type="number" id="amount" min="1" step="1"></div>
+          <label class="check field"><input type="checkbox" id="bankBad"> <span>Gửi với chữ ký sai</span></label>
+          <div class="row">
+            <button class="btn">Chuyển khoản</button>
+            <button type="button" class="btn outline" onclick="resend()">Gửi lặp giao dịch vừa rồi</button>
+          </div>
+        </form>
+        <div id="bankNote" class="hidden" style="margin-top:12px"></div>
+        <details class="hidden" id="bankRaw" style="margin-top:8px"><summary class="small muted">Gói tin đã gửi và phản hồi của Website (JSON)</summary>
+          <pre class="out" id="bankOut"></pre></details>
+      </section>
+
+      <!-- ========== Tin nhắn hệ thống đã gửi (US5.1) ========== -->
+      <section class="panel">
+        <h2>Tin nhắn đã gửi</h2>
+        <p class="small muted">Thay cho nhóm Telegram nội bộ, Zalo/SMS gửi khách và Email gửi tổ chức tín dụng.</p>
+        <div id="messages"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    let state = { variants: [], pending: [], messages: [] };
+    let lastBank = null;          // giao dịch ngân hàng vừa gửi, để thử gửi lặp (idempotent)
+
+    async function load() {
+      state = await api('/sim/state');
+
+      // Chỉ vẽ lại ô chọn khi danh sách thay đổi để không làm mất lựa chọn đang có
+      const skuHtml = state.variants.map((v) => `<option value="${v.sku}">${esc(v.model)} ${esc(v.storage)} ${esc(v.color)} [${v.sku}]</option>`).join('');
+      if ($('sku').dataset.html !== skuHtml) { $('sku').innerHTML = skuHtml; $('sku').dataset.html = skuHtml; fillPos(); }
+      showPosNow();
+
+      const pendingHtml = state.pending.map((p) => `<option value="${p.order_code}" data-amount="${p.amount}">${p.order_code} - cần ${money(p.amount)}</option>`).join('')
+        || '<option value="">Không có mã QR nào đang chờ</option>';
+      if ($('pending').dataset.html !== pendingHtml) { $('pending').innerHTML = pendingHtml; $('pending').dataset.html = pendingHtml; fillBank(); }
+
+      // Đường dẫn trong tin nhắn (/payment.html?order=..., /admin/orders.html#...) bấm được như trong Zalo, Telegram thật
+      const linked = (text) => esc(text).replace(/(^|\s)(\/[\w\-.\/]*\.html[^\s<)]*)/g, '$1<a href="$2" target="_blank">$2</a>');
+      $('messages').innerHTML = state.messages.map((m) => `
+        <div class="msg">
+          <div><b>${esc(m.channel)}</b><span class="tag off">${esc(m.recipient)}</span> <span class="small muted">${time(m.ts)}</span></div>
+          <div class="body">${linked(m.content)}</div>
+        </div>`).join('') || '<p class="muted">Chưa có tin nhắn nào.</p>';
+    }
+
+    const selected = () => state.variants.find((x) => x.sku === $('sku').value);
+
+    // Giá và tồn kho đang có trên Website của biến thể đang chọn, để biết cần đổi thành giá trị nào
+    function showPosNow() {
+      const v = selected();
+      $('posNow').textContent = v ? `Trên Website hiện tại: giá ${money(v.price)}, tồn kho ${v.stock} máy (khả dụng ${v.atp}).` : '';
+    }
+    function fillPos() {
+      const v = selected();
+      if (!v) return;
+      $('price').value = v.price;
+      $('stock').value = v.stock;
+      showPosNow();
+    }
+    function fillBank() {
+      const option = $('pending').selectedOptions[0];
+      $('amount').value = option && option.dataset.amount ? option.dataset.amount : '';
+    }
+
+    // Hiện kết quả: một câu tiếng Việt cho người xem demo, kèm gói tin gốc (JSON) cho người muốn xem kỹ
+    function showResult(name, kind, text, raw) {
+      $(name + 'Note').classList.remove('hidden');
+      show(name + 'Note', kind, text);
+      $(name + 'Raw').classList.toggle('hidden', raw === undefined);
+      if (raw !== undefined) $(name + 'Out').textContent = JSON.stringify(raw, null, 2);
+    }
+
+    // Diễn giải phản hồi của Website cho một gói tin Webhook
+    function explain(result) {
+      const r = result.response || {};
+      if (result.http_status === 401) return ['bad', 'Website từ chối gói tin vì sai chữ ký (HTTP 401) và đã gửi cảnh báo cho Chủ cửa hàng. Dữ liệu không thay đổi.'];
+      if (result.http_status !== 200) return ['bad', `Website từ chối gói tin (HTTP ${result.http_status}): ${r.error ? r.error.message : ''}`];
+      const sent = result.sent || {};
+      if (sent.event === 'price_changed') return ['ok', `Website đã cập nhật giá mới ${money(sent.price)}.`];
+      if (sent.event === 'stock_changed') return ['ok', `Website đã cập nhật tồn kho ${sent.stock} máy, tồn khả dụng còn ${r.atp}.`];
+      const bank = {
+        deposited: ['ok', `Website đã gạch nợ: đơn ${r.order_id} chuyển sang "Đã cọc".`],
+        paid: ['ok', `Website đã gạch nợ khoản ${money(sent.amount)} cho đơn ${r.order_id}.`],
+        amount_mismatch: ['warn', `Số tiền không khớp mã QR: đơn ${r.order_id} chuyển sang "Thanh toán lệch", chờ Thu ngân kiểm tra.`],
+        duplicate_ignored: ['info', `Gói tin lặp: Website nhận ra mã giao dịch ${sent.bank_txn_id} đã xử lý nên không ghi nhận lần hai.`],
+        unmatched: ['warn', 'Đơn này không có mã QR nào đang chờ. Website đã báo Thu ngân kiểm tra thủ công.']
+      };
+      return bank[r.status] || ['info', 'Website đã nhận gói tin.'];
+    }
+
+    // POS đổi giá / tồn kho -> Webhook POS
+    $('posForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const results = await api('/sim/pos', 'POST', { sku: $('sku').value, price: $('price').value, stock: $('stock').value, bad_signature: $('posBad').checked });
+        if (results.length === 0) {
+          showResult('pos', 'info', 'Giá và tồn kho đang giống trên Website nên POS không gửi sự kiện nào. Hãy sửa giá bán hoặc tồn kho rồi bấm lại.');
+        } else {
+          const lines = results.map(explain);
+          const kind = lines.some((l) => l[0] === 'bad') ? 'bad' : 'ok';
+          showResult('pos', kind, lines.map((l) => l[1]).join(' '), results);
+        }
+      } catch (err) {
+        showResult('pos', 'bad', err.message);
+      }
+      await load();
+    });
+
+    // Khách chuyển khoản -> Webhook ngân hàng
+    async function transfer(body) {
+      try {
+        const result = await api('/sim/bank', 'POST', body);
+        if (result.sent && !body.bad_signature) lastBank = result.sent;
+        showResult('bank', ...explain(result), result);
+      } catch (err) {
+        showResult('bank', 'bad', err.message);
+      }
+      await load();
+    }
+
+    $('bankForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!$('pending').value) return showResult('bank', 'warn', 'Chưa có mã QR nào đang chờ. Hãy đặt hàng trên Website (hoặc tạo mã QR ở trang Thu ngân) trước.');
+      const amount = Number($('amount').value);
+      if (!Number.isInteger(amount) || amount <= 0) return showResult('bank', 'warn', 'Hãy nhập số tiền khách chuyển (số nguyên lớn hơn 0).');
+      transfer({ order_code: $('pending').value, amount, bad_signature: $('bankBad').checked });
+    });
+
+    function resend() {
+      if (!lastBank) return showResult('bank', 'warn', 'Chưa có giao dịch nào để gửi lặp. Hãy bấm "Chuyển khoản" trước.');
+      transfer({ order_code: lastBank.content, amount: lastBank.amount, bank_txn_id: lastBank.bank_txn_id });
+    }
+
+    load();
+    setInterval(load, 3000);
+  </script>
+</body>
+</html>

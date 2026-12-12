@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tra cứu đơn hàng - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap" style="max-width:640px">
+    <h1>Tra cứu đơn hàng</h1>
+    <p class="muted">Nhập số điện thoại đã đặt hàng, không cần mã đơn. Cửa hàng gửi mã OTP qua SMS tới số đó để xác nhận đúng là bạn.</p>
+
+    <!-- Bước 1: SĐT; Bước 2: nhập OTP; sau đó hiện các đơn của số điện thoại này (US3.4, FR52; bỏ ô mã đơn từ v1.5.0) -->
+    <form class="panel" id="lookupForm">
+      <div class="field" style="max-width:320px"><label for="phone">Số điện thoại đặt hàng</label>
+        <input type="tel" id="phone" required placeholder="0912345678" autocomplete="tel"></div>
+      <button class="btn" id="otpButton">Gửi mã OTP</button>
+
+      <div id="otpStep" class="hidden" style="margin-top:16px; border-top:1px solid var(--line); padding-top:16px">
+        <div class="field" style="max-width:220px"><label for="otp">Mã OTP (6 chữ số)</label><input type="text" id="otp" inputmode="numeric" maxlength="6"></div>
+        <button type="button" class="btn" onclick="view()">Xem đơn hàng</button>
+        <p class="notice warn small" style="margin-top:14px">Bản đồ án không gửi SMS thật: xem mã OTP ở mục "Tin nhắn đã gửi"
+          của <a href="simulator.html" target="_blank">trang giả lập</a>.</p>
+      </div>
+    </form>
+
+    <div id="message" class="hidden" style="margin-top:16px"></div>
+
+    <!-- Số điện thoại có nhiều đơn: danh sách để chọn -->
+    <div class="panel hidden" id="listPanel" style="margin-top:16px">
+      <h2 id="listTitle"></h2>
+      <div id="orders" class="order-list"></div>
+    </div>
+
+    <!-- Kết quả: trạng thái, dòng thời gian, hủy đơn -->
+    <div class="panel hidden stack" id="result" style="margin-top:16px">
+      <div class="row spread">
+        <h2 id="orderCode" style="margin:0"></h2>
+        <span id="status"></span>
+      </div>
+      <div id="items"></div>
+      <div class="sum" id="money"></div>
+      <div id="installmentLink" class="notice info hidden"></div>
+      <div>
+        <h3>Tiến trình xử lý</h3>
+        <ul class="timeline" id="timeline"></ul>
+      </div>
+      <!-- FR53: khách tự hủy khi đơn chưa xuất kho -->
+      <div id="cancelBox" class="hidden" style="border-top:1px solid var(--line); padding-top:16px">
+        <div class="field" style="max-width:340px"><label for="reason">Lý do hủy đơn</label>
+          <select id="reason"><option>Đổi ý, không mua nữa</option><option>Muốn đổi sang máy khác</option><option>Đặt nhầm</option><option>Lý do khác</option></select>
+        </div>
+        <button type="button" class="btn danger" onclick="cancelOrder()">Hủy đơn hàng</button>
+      </div>
+      <p id="noCancel" class="small muted hidden">Đơn đã xuất kho nên không thể tự hủy. Vui lòng liên hệ cửa hàng để được hướng dẫn hoàn hàng.</p>
+    </div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    renderHeader('track');
+
+    function message(kind, text) {
+      $('message').classList.remove('hidden');
+      show('message', kind, text);
+    }
+
+    // Bước 1: gửi OTP
+    $('lookupForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      $('result').classList.add('hidden');          // đang tra số khác thì ẩn kết quả của lần trước
+      $('listPanel').classList.add('hidden');
+      openCode = '';
+      try {
+        await api('/orders/track/otp', 'POST', { phone: $('phone').value.trim() });
+        $('otp').value = '';
+        $('otpStep').classList.remove('hidden');
+        $('otp').focus();
+        message('info', 'Đã gửi mã OTP tới số điện thoại của bạn. Mã có hiệu lực 5 phút.');
+      } catch (err) {
+        message('bad', err.message);
+      }
+    });
+
+    // Nhấn Enter trong ô OTP là "Xem đơn hàng". Nếu để mặc định, trình duyệt sẽ gửi lại biểu mẫu,
+    // tức là xin một mã OTP mới và làm mã vừa nhập hết hiệu lực.
+    $('otp').addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      view();
+    });
+
+    // Bước 2: xem đơn
+    let openCode = '';          // mã đơn đang xem chi tiết
+    const otpQuery = () => 'otp=' + encodeURIComponent($('otp').value.trim());
+
+    // Sau khi nhập OTP: lấy các đơn của số điện thoại. Một đơn thì mở luôn, nhiều đơn thì hiện danh sách để chọn.
+    async function view() {
+      if (!/^\d{6}$/.test($('otp').value.trim())) return message('warn', 'Hãy nhập mã OTP gồm 6 chữ số.');
+      try {
+        const orders = await api(`/orders/track?phone=${encodeURIComponent($('phone').value.trim())}&${otpQuery()}`);
+        $('message').classList.add('hidden');
+        if (!orders.some((o) => o.order_code === openCode)) openCode = orders.length === 1 ? orders[0].order_code : '';
+        $('listPanel').classList.toggle('hidden', orders.length === 1);
+        $('listTitle').textContent = `${orders.length} đơn hàng của số ${$('phone').value.trim()}`;
+        $('orders').innerHTML = orders.map((o) => `
+          <div class="order">
+            <div class="what"><b>${o.order_code}</b> <span class="small muted">${time(o.created_at)}</span><br>
+              ${o.items.map(esc).join('<br>')}<br><span class="small muted">${DELIVERY[o.delivery_type]}</span></div>
+            <div class="side"><span class="price">${money(o.total)}</span> ${statusTag(o.status)}
+              <button type="button" class="btn small ${openCode === o.order_code ? '' : 'outline'}" onclick="openOrder('${o.order_code}')">Xem</button></div>
+          </div>`).join('');
+        $('result').classList.toggle('hidden', !openCode);
+        if (openCode) drawOrder(await api(`/orders/track?order_code=${encodeURIComponent(openCode)}&${otpQuery()}`));          // js/common.js
+      } catch (err) {
+        message('bad', err.message);
+      }
+    }
+
+    async function openOrder(code) {
+      openCode = code;
+      await view();
+      $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function cancelOrder() {
+      if (!confirm('Bạn chắc chắn muốn hủy đơn hàng này?')) return;
+      try {
+        const r = await api(`/orders/${encodeURIComponent(openCode)}/cancel`, 'POST', { otp: $('otp').value.trim(), reason: $('reason').value });
+        await view();
+        message('ok', 'Đã hủy đơn hàng.' + (r.refund_amount ? ` Số tiền ${money(r.refund_amount)} sẽ được hoàn trong tối đa 3 ngày làm việc.` : ''));
+      } catch (err) {
+        message('bad', err.message);
+      }
+    }
+  </script>
+</body>
+</html>

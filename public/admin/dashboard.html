@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tổng quan - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack">
+    <div id="message" class="hidden"></div>
+
+    <!-- FR80: số liệu tài chính chỉ Chủ cửa hàng xem được -->
+    <section class="panel">
+      <h2>Kết quả kinh doanh (đơn đã hoàn tất)</h2>
+      <div class="sum" id="profit" style="max-width:420px"></div>
+    </section>
+
+    <section class="panel">
+      <h2>Lịch sử đồng bộ POS</h2>
+      <div class="table-wrap"><table id="sync"></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Nhật ký thao tác</h2>
+      <p class="small muted">Nhật ký chỉ được ghi thêm, không có chức năng sửa hay xóa (NFR06).</p>
+      <div class="table-wrap"><table id="audit"></table></div>
+    </section>
+  </main>
+
+  <script src="../js/common.js"></script>
+  <script src="../js/admin.js"></script>
+  <script>
+    async function load() {
+      try {
+        const p = await api('/admin/reports/profit');
+        $('profit').innerHTML = `
+          <span>Số đơn hoàn tất</span><b>${p.orders}</b>
+          <span>Doanh thu tiền hàng</span><span class="price">${money(p.revenue)}</span>
+          <span>Giá vốn</span><span>${money(p.cost)}</span>
+          <span class="total">Lợi nhuận gộp</span><span class="total">${money(p.gross_profit)}</span>`;
+
+        const sync = await api('/admin/sync-logs');
+        $('sync').innerHTML = '<tr><th>Thời gian</th><th>Nguồn</th><th>Sự kiện</th><th>Kết quả</th><th>Chi tiết</th></tr>' +
+          (sync.length === 0 ? '<tr><td colspan="5" class="muted">Chưa có lần đồng bộ nào.</td></tr>' : '') +
+          sync.map((l) => `<tr><td>${time(l.ts)}</td><td>${esc(l.source)}</td><td>${esc(l.event)}</td>
+            <td><span class="tag ${l.status === 'OK' ? 'ok' : 'bad'}">${esc(l.status)}</span></td><td>${esc(l.detail)}</td></tr>`).join('');
+
+        const audit = await api('/admin/audit-logs');
+        $('audit').innerHTML = '<tr><th>Thời gian</th><th>Người thực hiện</th><th>Thao tác</th><th>Đối tượng</th><th>Chi tiết</th></tr>' +
+          audit.map((l) => `<tr><td>${time(l.ts)}</td><td>${esc(l.username)}</td><td>${esc(l.action)}</td><td>${esc(l.entity)}</td><td>${esc(l.detail)}</td></tr>`).join('');
+      } catch (err) {
+        // Vai trò khác ADMIN nhận lỗi 403 từ máy chủ
+        $('message').classList.remove('hidden');
+        show('message', 'bad', err.message);
+      }
+    }
+    load();
+  </script>
+</body>
+</html>

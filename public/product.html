@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chi tiết sản phẩm - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap">
+    <p class="small"><a href="index.html">Điện thoại</a> / <span id="crumb"></span></p>
+
+    <!-- ========== Khối mua hàng (US1.1, US1.3) ========== -->
+    <div class="detail">
+      <div class="gallery">
+        <div class="visual" id="visual"></div>
+        <div class="thumbs hidden" id="thumbs"></div>
+      </div>
+      <!-- Cam kết của cửa hàng cho sản phẩm này (v1.4.0). Màn hình rộng: một hàng ngang dưới cả hình và khối mua hàng;
+           điện thoại: xếp dọc ngay dưới hình (thứ tự đặt bằng CSS). -->
+      <ul class="commitments" id="commitments"></ul>
+
+      <div class="buy stack">
+        <div>
+          <div class="muted" id="brand"></div>
+          <h1 id="model"></h1>
+        </div>
+        <div>
+          <div class="price" id="price"></div>
+          <div id="stock" style="margin:8px 0 4px"></div>
+          <div class="small muted" id="condition"></div>
+        </div>
+        <div>
+          <label>Phiên bản</label>
+          <div class="chips" id="chips"></div>
+        </div>
+        <div class="row" id="actions"></div>
+        <div id="message" class="hidden"></div>
+
+        <!-- FR12: biểu mẫu ngắn gửi yêu cầu tìm nguồn hàng, chưa cần đặt cọc -->
+        <form id="sourcingForm" class="panel hidden">
+          <h3>Yêu cầu tìm nguồn hàng nhanh</h3>
+          <p class="small muted">Cửa hàng kiểm tra nguồn hàng và phản hồi trong 10 đến 30 phút. Bạn chưa cần đặt cọc.</p>
+          <div class="fields">
+            <div class="field"><label for="sName">Họ tên</label><input type="text" id="sName" required></div>
+            <div class="field"><label for="sPhone">Số điện thoại</label><input type="tel" id="sPhone" required placeholder="0912345678"></div>
+          </div>
+          <button class="btn">Gửi yêu cầu</button>
+        </form>
+        <div id="sourcingStatus" class="panel hidden"></div>
+      </div>
+    </div>
+
+    <!-- ========== Ước tính trả góp (US2.1, US2.2) và gửi hồ sơ (US2.3) ========== -->
+    <!-- Thu gọn sẵn; khách cần trả góp thì bấm vào để xổ ra (v1.5.2). Vào từ liên kết "trả góp phần còn lại" thì mở sẵn. -->
+    <details class="panel fold" id="installment" style="margin-top:20px">
+      <summary><span><b>Ước tính trả góp</b>
+        <span class="small muted">Trả trước từ 0%, qua công ty tài chính hoặc thẻ tín dụng 0%. Bấm để xem số tiền góp mỗi tháng.</span></span></summary>
+      <div class="tabs" style="margin-top:14px">
+        <button type="button" id="tabBtnFINANCE" class="active" onclick="switchTab('FINANCE')">Công ty tài chính</button>
+        <button type="button" id="tabBtnCARD" onclick="switchTab('CARD')">Thẻ tín dụng 0%</button>
+      </div>
+
+      <div id="tabFINANCE">
+        <div class="fields" style="max-width:520px">
+          <div class="field"><label for="down">Trả trước</label><select id="down" onchange="estimate()"></select></div>
+          <div class="field"><label for="term">Kỳ hạn</label><select id="term" onchange="estimate()"></select></div>
+        </div>
+        <p id="loanLine"></p>
+        <div class="table-wrap"><table id="offers"></table></div>
+      </div>
+
+      <div id="tabCARD" class="hidden">
+        <div class="fields" style="max-width:520px">
+          <div class="field"><label for="bank">Ngân hàng phát hành thẻ</label><select id="bank" onchange="fillCardTerms(); estimate()"></select></div>
+          <div class="field"><label for="cardTerm">Kỳ hạn</label><select id="cardTerm" onchange="estimate()"></select></div>
+        </div>
+        <div class="sum" id="cardResult" style="max-width:420px"></div>
+        <p class="small muted" style="margin-top:12px">Trả góp qua thẻ được thực hiện bằng cách quẹt thẻ tại quầy thu ngân của cửa hàng.</p>
+      </div>
+
+      <div id="estimateMessage" class="hidden" style="margin-top:12px"></div>
+      <p class="small muted" id="disclaimer" style="margin-top:12px"></p>
+
+      <!-- FR27: biểu mẫu đăng ký duyệt hồ sơ trả góp -->
+      <form id="applyForm" class="hidden" style="margin-top:16px; border-top:1px solid var(--line); padding-top:16px">
+        <h3 id="applyTitle"></h3>
+        <div class="fields">
+          <div class="field"><label for="aName">Họ tên</label><input type="text" id="aName" required></div>
+          <div class="field"><label for="aPhone">Số điện thoại</label><input type="tel" id="aPhone" required placeholder="0912345678"></div>
+          <div class="field"><label for="aCccd">Số CCCD (12 chữ số)</label><input type="text" id="aCccd" required inputmode="numeric" maxlength="12"></div>
+          <div class="field"><label for="aCall">Khung giờ nhận cuộc gọi thẩm định</label>
+            <select id="aCall"><option>Giờ hành chính</option><option>9h - 11h</option><option>14h - 17h</option><option>Sau 18h</option></select>
+          </div>
+        </div>
+        <p class="small muted" id="applyOrder"></p>
+        <button class="btn">Gửi hồ sơ sang tổ chức tín dụng</button>
+      </form>
+      <div id="applyMessage" class="hidden" style="margin-top:12px"></div>
+    </details>
+
+    <section class="two" style="margin-top:20px">
+      <div class="panel"><h2>Mô tả</h2><p id="description"></p></div>
+      <div class="panel"><h2>Thông số kỹ thuật</h2><div class="spec-groups" id="specs"></div></div>
+    </section>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    renderHeader('home');
+
+    const productId = param('id');
+    const orderCode = param('order');       // có khi khách bấm "Trả góp phần còn lại" từ một đơn đã cọc
+    if (orderCode) $('installment').open = true;
+    let product = null;                     // dữ liệu sản phẩm lấy từ API
+    let sku = param('sku');                 // biến thể đang chọn
+    let installment = null;                 // cấu hình trả góp (TCTD, ngân hàng, kỳ hạn)
+    let tab = 'FINANCE';
+    let creditor = null;                    // TCTD khách chọn để gửi hồ sơ
+    let sourcingTimer = null;
+    let offSale = false;                    // sản phẩm vừa bị gỡ khỏi Website (ẩn hoặc ngừng kinh doanh) khi khách đang xem
+
+    const current = () => product.variants.find((v) => v.sku === sku);
+
+    async function loadProduct() {
+      product = await api('/products/' + productId);
+      if (!current()) sku = (product.variants.find((v) => v.atp > 0) || product.variants[0]).sku;
+    }
+
+    // Phần không đổi theo biến thể
+    function renderProduct() {
+      document.title = product.model + ' - Minh Trí Mobile';
+      $('crumb').textContent = product.model;
+      $('brand').textContent = product.brand;
+      $('model').textContent = product.model;
+      $('description').textContent = product.description;
+      // Thông số chia nhóm, mỗi nhóm bấm để mở/đóng; nhóm đầu mở sẵn (v1.4.0)
+      $('specs').innerHTML = parseSpecs(product.specs).filter((g) => g.lines.length).map((g, i) => `
+        <details class="spec-group" ${i === 0 ? 'open' : ''}>
+          <summary>${esc(g.title)}</summary>
+          <dl>${g.lines.map((line) => {
+            const at = line.indexOf(':');
+            return at > 0
+              ? `<div><dt>${esc(line.slice(0, at).trim())}</dt><dd>${esc(line.slice(at + 1).trim())}</dd></div>`
+              : `<div><dd class="wide">${esc(line)}</dd></div>`;
+          }).join('')}</dl>
+        </details>`).join('') || '<p class="muted">Chưa có thông số.</p>';
+      $('commitments').innerHTML = (product.commitments || []).map((line) => `<li>${esc(line)}</li>`).join('');
+      renderGallery();
+    }
+
+    // Nhiều ảnh sản phẩm: ảnh lớn ở trên, hàng ảnh nhỏ bên dưới để chọn (v1.4.0)
+    let shot = 0;
+    function renderGallery() {
+      const images = product.images || [];
+      if (shot >= images.length) shot = 0;
+      $('thumbs').classList.toggle('hidden', images.length < 2);
+      $('thumbs').innerHTML = images.map((url, i) => `
+        <button type="button" class="${i === shot ? 'active' : ''}" onclick="showShot(${i})" aria-label="Ảnh ${i + 1} của ${images.length}">
+          <img src="${esc(url)}" alt="" loading="lazy"></button>`).join('');
+    }
+    function showShot(i) {
+      shot = i;
+      renderGallery();
+      renderVisual();
+    }
+    // Chưa có ảnh nào thì dùng hình minh họa theo màu của phiên bản đang chọn
+    function renderVisual() {
+      const images = product.images || [];
+      const html = images.length
+        ? `<img class="photo" src="${esc(images[shot])}" alt="${esc(product.model)}">`
+        : `<div class="phone big" style="--c:${current().color_hex}"></div>`;
+      if ($('visual').dataset.html !== html) {           // chỉ vẽ lại khi đổi, để ảnh không nháy mỗi lần cập nhật giá
+        $('visual').dataset.html = html;
+        $('visual').innerHTML = html;
+      }
+    }
+
+    // FR02, FR03, FR05: giá, hình, tình trạng và nhãn tồn kho đổi theo biến thể đang chọn
+    function renderVariant() {
+      const v = current();
+      renderVisual();
+      $('price').textContent = money(v.price);
+      $('stock').innerHTML = `<span class="tag ${v.atp > 0 ? 'ok' : 'warn'}">${esc(v.stock_label)}</span>`;
+      $('condition').textContent = v.condition + (v.battery ? `, pin ${v.battery}%, ngoại hình đẹp như mới` : ', nguyên seal');
+
+      $('chips').innerHTML = product.variants.map((x) => `
+        <button type="button" class="chip ${x.sku === sku ? 'active' : ''} ${x.atp > 0 ? '' : 'soldout'}" onclick="choose('${x.sku}')">
+          ${esc(x.storage)}, ${esc(x.color)}
+          <small>${esc(x.condition)}${x.atp > 0 ? '' : ' (tạm hết)'}</small>
+        </button>`).join('');
+
+      if (offSale) {
+        $('actions').innerHTML = '';
+        $('message').classList.remove('hidden');
+        show('message', 'warn', 'Sản phẩm này vừa ngừng bán trên Website. Vui lòng chọn mẫu máy khác hoặc liên hệ cửa hàng.');
+        return;
+      }
+      // FR11: hết hàng thì thay nút "Mua ngay" bằng nút "Yêu cầu tìm nguồn hàng nhanh"
+      $('actions').innerHTML = v.atp > 0
+        ? `<button class="btn" onclick="buyNow()">Mua ngay</button>
+           <button class="btn outline" onclick="addCart()">Thêm vào giỏ</button>`
+        : `<button class="btn" onclick="openSourcing()">Yêu cầu tìm nguồn hàng nhanh</button>
+           <span class="small muted">Phản hồi trong 10 đến 30 phút</span>`;
+    }
+
+    function choose(newSku) {
+      sku = newSku;
+      $('sourcingForm').classList.add('hidden');
+      $('message').classList.add('hidden');
+      $('applyForm').classList.add('hidden');
+      renderVariant();
+      resumeSourcing();
+      if (installment) estimate();
+    }
+
+    function buyNow() {
+      addToCart(sku);
+      location.href = 'cart.html';
+    }
+    function addCart() {
+      addToCart(sku);
+      renderHeader('home');
+      $('message').classList.remove('hidden');
+      show('message', 'ok', 'Đã thêm vào giỏ hàng.');
+    }
+
+    // ---------------- Tìm nguồn hàng (US1.3) ----------------
+    function openSourcing() {
+      $('sourcingForm').classList.remove('hidden');
+      $('sName').focus();
+    }
+
+    $('sourcingForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const result = await api('/sourcing-requests', 'POST', { sku, name: $('sName').value, phone: $('sPhone').value });
+        localStorage.setItem('sourcing_' + sku, result.id);       // để tải lại trang vẫn thấy đồng hồ
+        $('sourcingForm').classList.add('hidden');
+        resumeSourcing();
+      } catch (err) {
+        $('message').classList.remove('hidden');
+        show('message', 'bad', err.message);
+      }
+    });
+
+    // Hiện đồng hồ đếm ngược SLA và hỏi lại kết quả mỗi 3 giây
+    async function resumeSourcing() {
+      clearInterval(sourcingTimer);
+      $('sourcingStatus').classList.add('hidden');
+      const id = localStorage.getItem('sourcing_' + sku);
+      if (!id) return;
+
+      const draw = async () => {
+        const r = await api('/sourcing-requests/' + id).catch(() => null);
+        if (!r) return;
+        $('sourcingStatus').classList.remove('hidden');
+        if (r.status === 'OPEN') {
+          const left = (new Date(r.sla_deadline) - Date.now()) / 1000;
+          $('sourcingStatus').innerHTML = `<h3>Đang tìm nguồn hàng cho bạn</h3>
+            <div class="clock">${clock(left)}</div>
+            <p class="small muted">Cửa hàng sẽ nhắn Zalo/SMS ngay khi có kết quả. Yêu cầu số ${r.id}.</p>`;
+        } else {
+          clearInterval(sourcingTimer);
+          localStorage.removeItem('sourcing_' + sku);
+          $('sourcingStatus').innerHTML = r.status === 'FOUND'
+            ? `<div class="notice ok">Đã tìm được máy và đang giữ cho bạn.
+                 <a href="payment.html?order=${r.order_id}">Đặt cọc giữ máy ngay</a></div>`
+            : `<div class="notice warn">Rất tiếc cửa hàng chưa tìm được máy trong thời gian cam kết.
+                 ${r.voucher_code ? `Tặng bạn voucher giảm <b>${money(r.voucher_value)}</b> cho lần mua tiếp theo.
+                   Mã voucher: <b>${esc(r.voucher_code)}</b>. Nhập mã ở giỏ hàng cùng số điện thoại bạn vừa đăng ký,
+                   hạn dùng đến ${new Date(r.voucher_expires_at).toLocaleDateString('vi-VN')}.` : ''}</div>`;
+        }
+      };
+      await draw();
+      sourcingTimer = setInterval(draw, 1000);
+    }
+
+    // ---------------- Trả góp (US2.1, US2.2, US2.3) ----------------
+    function switchTab(name) {
+      tab = name;
+      for (const t of ['FINANCE', 'CARD']) {
+        $('tab' + t).classList.toggle('hidden', t !== name);
+        $('tabBtn' + t).classList.toggle('active', t === name);
+      }
+      $('applyForm').classList.add('hidden');
+      estimate();
+    }
+
+    function fillInstallmentOptions() {
+      $('down').innerHTML = installment.down_options.map((d) => `<option value="${d}" ${d === 30 ? 'selected' : ''}>${d}%</option>`).join('');
+      // Kỳ hạn của công ty tài chính: gộp kỳ hạn của tất cả các công ty (không chỉ lấy của công ty đầu tiên)
+      const terms = [...new Set(installment.finance.flatMap((f) => f.terms))].sort((a, b) => a - b);
+      $('term').innerHTML = terms.map((t) => `<option value="${t}">${t} tháng</option>`).join('');
+      $('bank').innerHTML = installment.card.map((b) => `<option value="${b.code}">${esc(b.name)}</option>`).join('');
+      fillCardTerms();
+    }
+
+    // Kỳ hạn trả góp qua thẻ lấy theo đúng ngân hàng đang chọn; giữ kỳ hạn cũ nếu ngân hàng mới cũng hỗ trợ
+    function fillCardTerms() {
+      const bank = installment.card.find((b) => b.code === $('bank').value);
+      const terms = bank ? bank.terms : [];
+      const keep = terms.includes(Number($('cardTerm').value)) ? Number($('cardTerm').value) : (terms.includes(12) ? 12 : terms[0]);
+      $('cardTerm').innerHTML = terms.map((t) => `<option value="${t}" ${t === keep ? 'selected' : ''}>${t} tháng</option>`).join('');
+    }
+
+    let estimateNo = 0;          // số thứ tự lần tính: chỉ hiển thị kết quả của lần bấm mới nhất
+
+    async function estimate() {
+      const no = ++estimateNo;
+      try {
+        await drawEstimate(no);
+        $('estimateMessage').classList.add('hidden');
+      } catch (err) {
+        if (no !== estimateNo) return;
+        $('estimateMessage').classList.remove('hidden');
+        show('estimateMessage', 'bad', 'Chưa tính được số tiền trả góp: ' + err.message);
+      }
+      if (!$('applyForm').classList.contains('hidden')) applyTitle();      // đang mở biểu mẫu đăng ký thì cập nhật theo lựa chọn mới
+    }
+
+    async function drawEstimate(no) {
+      const price = current().price;
+      if (tab === 'FINANCE') {
+        const r = await api('/installments/estimate', 'POST', { price, type: 'FINANCE', down_pct: Number($('down').value), term: Number($('term').value) });
+        if (no !== estimateNo) return;
+        $('loanLine').innerHTML = `Trả trước <b>${money(r.down)}</b>, khoản vay <b>${money(r.loan)}</b>`;
+        $('offers').innerHTML = `
+          <tr><th>Công ty tài chính</th><th class="num">Lãi suất phẳng</th><th class="num">Phí thu hộ</th>
+              <th class="num">Góp mỗi tháng</th><th class="num">Chênh so với trả thẳng</th><th>Giấy tờ</th><th></th></tr>` +
+          r.offers.map((o) => `
+            <tr><td><b>${esc(o.name)}</b></td><td class="num">${o.rate}%/tháng</td><td class="num">${money(o.fee)}/kỳ</td>
+                <td class="num"><b>${money(o.monthly)}</b></td><td class="num">+${money(o.diff)}</td><td>${esc(o.note)}</td>
+                <td><button class="btn small outline" onclick="openApply('${o.code}')">Đăng ký</button></td></tr>`).join('') +
+          (r.offers.length === 0 ? '<tr><td colspan="7" class="muted">Chưa có công ty tài chính nào hỗ trợ kỳ hạn này.</td></tr>' : '');
+        $('disclaimer').textContent = r.disclaimer;
+      } else {
+        const r = await api('/installments/estimate', 'POST', { price, type: 'CARD', bank: $('bank').value, term: Number($('cardTerm').value) });
+        if (no !== estimateNo) return;
+        $('cardResult').innerHTML = `
+          <span>Gốc trả mỗi tháng</span><b>${money(r.monthly)}</b>
+          <span>Phí chuyển đổi (${r.fee_pct}%)</span><span>${money(r.fee)}</span>
+          <span>Chênh so với trả thẳng</span><span>+${money(r.diff)}</span>
+          <span class="total">Tổng phải trả</span><span class="total">${money(r.total)}</span>`;
+        $('disclaimer').textContent = r.disclaimer;
+      }
+    }
+
+    function applyTitle() {
+      const name = installment.finance.find((f) => f.code === creditor).name;
+      $('applyTitle').textContent = `Đăng ký trả góp qua ${name}: trả trước ${$('down').value}%, ${$('term').value} tháng`;
+    }
+
+    function openApply(code) {
+      creditor = code;
+      applyTitle();
+      $('applyOrder').textContent = orderCode ? `Hồ sơ gắn với đơn ${orderCode} bạn đã đặt cọc.` : '';
+      $('applyForm').classList.remove('hidden');
+      $('applyMessage').classList.add('hidden');
+      $('aName').focus();
+    }
+
+    $('applyForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      $('applyMessage').classList.remove('hidden');
+      try {
+        const r = await api('/installments/applications', 'POST', {
+          sku, name: $('aName').value, phone: $('aPhone').value, cccd: $('aCccd').value, call_time: $('aCall').value,
+          creditor, down_pct: Number($('down').value), term: Number($('term').value), order_code: orderCode || undefined
+        });
+        $('applyForm').classList.add('hidden');
+        show('applyMessage', 'ok', `Đã gửi hồ sơ số ${r.application_id} sang tổ chức tín dụng. Trạng thái: chờ thẩm định. Nhân viên sẽ gọi cho bạn trong 5 đến 15 phút.`);
+      } catch (err) {
+        show('applyMessage', 'bad', err.message);
+      }
+    });
+
+    // ---------------- Khởi động trang ----------------
+    (async () => {
+      try {
+        await loadProduct();
+      } catch (err) {
+        document.querySelector('main').innerHTML = `<p class="notice bad">${esc(err.message)}. <a href="index.html">Về trang sản phẩm</a></p>`;
+        return;
+      }
+      renderProduct();
+      renderVariant();
+      resumeSourcing();
+      try {
+        installment = await api('/installments/config');
+        fillInstallmentOptions();
+        estimate();
+      } catch (err) {
+        $('estimateMessage').classList.remove('hidden');
+        show('estimateMessage', 'bad', 'Chưa tải được bảng tính trả góp: ' + err.message);
+      }
+
+      // Hỏi lại giá và tồn kho mỗi 3 giây: POS đổi giá hay bán máy cuối thì trang tự cập nhật (AC1.2.1, AC1.3.1).
+      // So sánh TẤT CẢ biến thể: nhãn "(tạm hết)" của các phiên bản khác cũng phải đổi theo, không riêng phiên bản đang chọn.
+      const poll = setInterval(async () => {
+        const before = JSON.stringify(product.variants);
+        const price = current().price;
+        try {
+          await loadProduct();
+        } catch (err) {
+          if (err.status !== 404) return;           // mất kết nối tạm thời: lần sau hỏi lại
+          // 404: sản phẩm vừa bị gỡ khỏi Website. Ngừng hỏi lại, bỏ nút mua và các biểu mẫu.
+          clearInterval(poll);
+          offSale = true;
+          ['sourcingForm', 'applyForm'].forEach((id) => $(id).classList.add('hidden'));
+          renderVariant();
+          return;
+        }
+        if (JSON.stringify(product.variants) !== before) {
+          renderVariant();
+          if (installment && current().price !== price) estimate();
+        }
+      }, 3000);
+    })();
+  </script>
+</body>
+</html>

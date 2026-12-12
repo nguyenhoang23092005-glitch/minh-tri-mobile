@@ -1,0 +1,9 @@
+# Cấu hình Apache cho thư mục gốc của Website
+RewriteEngine On
+
+# Giữ lại header Authorization (token đăng nhập) khi PHP chạy ở chế độ CGI/FastCGI
+RewriteCond %{HTTP:Authorization} .
+RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+# Mọi đường dẫn api/v1/... đều do api/index.php xử lý
+RewriteRule ^api/v1/ api/index.php [L]

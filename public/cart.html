@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Giỏ hàng - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap">
+    <h1>Giỏ hàng</h1>
+    <div id="empty" class="notice info hidden">Giỏ hàng đang trống. <a href="index.html">Xem điện thoại</a></div>
+
+    <div class="two" id="content">
+      <!-- Cột trái: sản phẩm và thông tin nhận hàng (US3.1) -->
+      <form id="orderForm" class="stack">
+        <div class="panel">
+          <div id="cartNote" class="hidden" style="margin-bottom:12px"></div>
+          <div class="table-wrap"><table id="lines" class="cart-lines"></table></div>
+        </div>
+
+        <div class="panel">
+          <h2>Thông tin nhận hàng</h2>
+          <p class="small muted" id="accountNote" style="margin:-4px 0 12px"></p>
+          <div class="fields">
+            <div class="field"><label for="name">Họ tên</label><input type="text" id="name" required></div>
+            <div class="field"><label for="phone">Số điện thoại</label><input type="tel" id="phone" required placeholder="0912345678"></div>
+          </div>
+
+          <div class="field">
+            <label>Hình thức nhận hàng</label>
+            <div class="choices">
+              <label><input type="radio" name="delivery" value="PICKUP" checked> Nhận tại cửa hàng</label>
+              <label><input type="radio" name="delivery" value="CITY"> Giao nội thành</label>
+              <label><input type="radio" name="delivery" value="PROVINCE"> Giao ngoại thành / đi tỉnh</label>
+            </div>
+          </div>
+          <div class="field hidden" id="addressField"><label for="address">Địa chỉ giao hàng</label><input type="text" id="address"></div>
+
+          <div class="field">
+            <label>Thanh toán trước qua mã QR</label>
+            <div class="choices">
+              <label><input type="radio" name="pay" value="DEPOSIT" checked> Đặt cọc 5%, phần còn lại trả khi nhận máy</label>
+              <label><input type="radio" name="pay" value="FULL"> Thanh toán 100%</label>
+            </div>
+          </div>
+
+          <!-- FR39: quy định vận chuyển đơn tỉnh, khách phải tích xác nhận -->
+          <div class="field hidden" id="termsField">
+            <label class="check"><input type="checkbox" id="terms">
+              <span>Tôi đồng ý: đơn đi tỉnh phải đặt cọc trước, hàng được bảo hiểm 100% giá trị và hai bên quay video đồng kiểm khi đóng gói, mở hộp.</span></label>
+          </div>
+
+          <div class="field">
+            <label for="voucher">Mã voucher (nếu có)</label>
+            <div class="row"><input type="text" id="voucher" style="max-width:220px"><button type="button" class="btn outline" onclick="refresh()">Áp dụng</button></div>
+          </div>
+        </div>
+      </form>
+
+      <!-- Cột phải: tóm tắt tiền -->
+      <div class="panel">
+        <h2>Tóm tắt đơn hàng</h2>
+        <div class="sum" id="summary"></div>
+        <div id="message" class="hidden" style="margin-top:12px"></div>
+        <button class="btn" style="width:100%; margin-top:16px" form="orderForm">Đặt hàng và nhận mã QR</button>
+        <p class="small muted" style="margin-top:10px">Máy được giữ cho bạn 15 phút kể từ khi tạo mã QR.</p>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    renderHeader('cart');
+
+    const radio = (name) => document.querySelector(`input[name=${name}]:checked`).value;
+
+    // Dữ liệu gửi lên máy chủ, dùng chung cho xem trước (quote) và đặt hàng
+    function input() {
+      return {
+        items: getCart(),
+        customer_name: $('name').value,
+        phone: $('phone').value,
+        delivery_type: radio('delivery'),
+        address: $('address').value,
+        pay_option: radio('pay'),
+        voucher_code: $('voucher').value.trim() || undefined,
+        accept_terms: $('terms').checked
+      };
+    }
+
+    // Giỏ hàng lưu trong trình duyệt nên có thể còn mã máy cửa hàng đã ngừng bán (hoặc dữ liệu cũ sau khi cài lại CSDL).
+    // Hỏi máy chủ từng dòng, bỏ các dòng không còn hợp lệ. Trả về số dòng đã bỏ.
+    async function dropInvalidItems() {
+      const cart = getCart();
+      const checks = await Promise.all(cart.map((item) =>
+        api('/orders/quote', 'POST', { items: [item] }).then(() => true, (err) => err.status !== 400)));
+      const kept = cart.filter((item, i) => checks[i]);
+      if (kept.length < cart.length) {
+        saveCart(kept);
+        renderHeader('cart');
+      }
+      return cart.length - kept.length;
+    }
+
+    let refreshNo = 0;          // số thứ tự lần tính tiền: chỉ hiển thị kết quả của lần mới nhất
+
+    // Máy chủ tính tiền (giá mới nhất, phí vận chuyển, voucher, tiền cọc) rồi trang chỉ việc hiển thị
+    async function refresh() {
+      const no = ++refreshNo;
+      const cart = getCart();
+      $('empty').classList.toggle('hidden', cart.length > 0);
+      $('content').classList.toggle('hidden', cart.length === 0);
+      if (cart.length === 0) return;
+
+      const delivery = radio('delivery');
+      $('addressField').classList.toggle('hidden', delivery === 'PICKUP');
+      $('termsField').classList.toggle('hidden', delivery !== 'PROVINCE');
+
+      let quote;
+      try {
+        quote = await api('/orders/quote', 'POST', input());
+        $('message').classList.add('hidden');
+      } catch (err) {
+        if (no !== refreshNo) return;
+        if (err.code !== 'VOUCHER_INVALID') {
+          const dropped = err.status === 400 ? await dropInvalidItems() : 0;
+          if (dropped > 0) {
+            $('cartNote').classList.remove('hidden');
+            show('cartNote', 'warn', `Đã bỏ khỏi giỏ ${dropped} sản phẩm cửa hàng không còn bán.`);
+            return refresh();
+          }
+          $('message').classList.remove('hidden');
+          show('message', 'bad', err.message);
+          return;
+        }
+        $('message').classList.remove('hidden');
+        show('message', 'bad', err.message);
+        quote = await api('/orders/quote', 'POST', { ...input(), voucher_code: undefined });   // tính lại không có voucher
+      }
+      if (no !== refreshNo) return;
+
+      // Trên điện thoại cột "Đơn giá" được ẩn, giá hiện ngay dưới tên máy (xem .cart-lines trong css/style.css)
+      $('lines').innerHTML = '<tr><th>Sản phẩm</th><th class="num col-price">Đơn giá</th><th>Số lượng</th></tr>' +
+        quote.lines.map((line) => `
+          <tr>
+            <td>${esc(line.name)}<span class="unit price">${money(line.unit_price)}</span>
+              ${line.atp < line.qty ? `<br><span class="tag bad">${line.atp > 0 ? 'Chỉ còn ' + line.atp + ' máy' : 'Tạm hết hàng'}</span>` : ''}</td>
+            <td class="num col-price">${money(line.unit_price)}</td>
+            <td><div class="row qty">
+              <span class="row qty" style="flex-wrap:nowrap">
+                <button type="button" class="btn small outline" onclick="change('${line.sku}', -1)" aria-label="Giảm">-</button>
+                <b>${line.qty}</b>
+                <button type="button" class="btn small outline" onclick="change('${line.sku}', 1)" aria-label="Tăng">+</button></span>
+              <button type="button" class="btn small danger" onclick="change('${line.sku}', -99)">Xóa</button></div></td>
+          </tr>`).join('');
+
+      const later = delivery === 'PICKUP' ? 'Trả tại quầy khi nhận máy' : 'Trả khi nhận hàng (COD)';
+      $('summary').innerHTML = `
+        <span>Tiền hàng</span><span class="price">${money(quote.goods_total)}</span>
+        <span>Phí vận chuyển</span><span>${money(quote.shipping_fee)}</span>
+        ${quote.discount ? `<span>Voucher ${esc(quote.voucher_code)}</span><span>-${money(quote.discount)}</span>` : ''}
+        <span class="total">Tổng cộng</span><span class="total">${money(quote.total)}</span>
+        <span>Trả trước qua QR</span><b>${money(quote.deposit_amount)}</b>
+        <span>${later}</span><span>${money(quote.later_amount)}</span>`;
+    }
+
+    function change(sku, delta) {
+      const cart = getCart();
+      const line = cart.find((item) => item.sku === sku);
+      if (line) line.qty += delta;            // giỏ có thể vừa bị sửa ở một thẻ khác
+      saveCart(cart.filter((item) => item.qty > 0));
+      renderHeader('cart');
+      refresh();
+    }
+
+    // Đặt hàng: tạo đơn rồi chuyển sang trang thanh toán QR
+    $('orderForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const order = await api('/orders', 'POST', input());
+        saveCart([]);
+        location.href = 'payment.html?order=' + order.order_id;
+      } catch (err) {
+        $('message').classList.remove('hidden');
+        show('message', 'bad', err.message);
+      }
+    });
+
+    // Tài khoản khách hàng là tùy chọn. Đã đăng nhập thì tự điền họ tên, số điện thoại, địa chỉ (ô nào khách đã gõ thì giữ nguyên)
+    function fillFromAccount(me) {
+      if (!me) {
+        $('accountNote').innerHTML = '<a href="login.html?next=cart.html">Đăng nhập hoặc tạo tài khoản</a> để không phải nhập lại thông tin và xem lại đơn không cần mã OTP. Không bắt buộc.';
+        return;
+      }
+      if (!$('name').value) $('name').value = me.full_name;
+      if (!$('phone').value) $('phone').value = me.phone;
+      if (!$('address').value) $('address').value = me.address;
+      $('accountNote').innerHTML = `Đang đặt hàng bằng tài khoản <b>${esc(me.full_name)}</b>. Đơn sẽ nằm trong <a href="account.html">Đơn hàng của tôi</a>.`;
+    }
+    fillFromAccount(getCustomer());
+    if (getCustomer()) {
+      // Lấy hồ sơ mới nhất (địa chỉ có thể vừa đổi ở thẻ khác); token hết hạn thì coi như chưa đăng nhập
+      api('/customers/me').then((me) => { setCustomer(me); fillFromAccount(me); }, () => { fillFromAccount(getCustomer()); renderHeader('cart'); });
+    }
+
+    document.querySelectorAll('input[type=radio]').forEach((el) => el.addEventListener('change', refresh));
+    refresh();
+  </script>
+</body>
+</html>

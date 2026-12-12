@@ -1,0 +1,6 @@
+# Dùng khi đặt cả thư mục dự án vào htdocs của XAMPP (địa chỉ: http://localhost/minh-tri-mobile-php/).
+# Mọi yêu cầu được chuyển vào thư mục public/. Mã nguồn PHP, file cấu hình và file CSDL nằm ngoài public
+# nên không mở được từ trình duyệt.
+RewriteEngine On
+RewriteRule ^$ public/ [L]
+RewriteRule (.*) public/$1 [L]

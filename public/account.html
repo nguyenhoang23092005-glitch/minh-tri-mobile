@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tài khoản của tôi - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <!-- Trang tài khoản khách hàng (bổ sung ở v1.1.0): đơn hàng của tôi, hồ sơ, đổi mật khẩu -->
+  <main class="wrap stack" style="max-width:860px">
+    <div class="row spread">
+      <h1 id="hello" style="margin:0">Tài khoản của tôi</h1>
+      <button type="button" class="btn small outline" onclick="logout()">Đăng xuất</button>
+    </div>
+    <div id="message" class="hidden"></div>
+
+    <!-- Đơn hàng của tôi: các đơn đặt khi đang đăng nhập, xem và hủy không cần mã OTP -->
+    <div class="panel">
+      <h2>Đơn hàng của tôi</h2>
+      <div id="orders" class="order-list"></div>
+      <p class="small muted" style="margin-top:10px">Danh sách gồm các đơn bạn đặt khi đang đăng nhập. Đơn đặt lúc chưa đăng nhập
+        xem ở trang <a href="track.html">Tra cứu đơn hàng</a> bằng số điện thoại và mã OTP.</p>
+    </div>
+
+    <!-- Chi tiết một đơn: cùng bố cục với trang tra cứu, vẽ bằng drawOrder() trong js/common.js -->
+    <div class="panel hidden stack" id="result">
+      <div class="row spread">
+        <h2 id="orderCode" style="margin:0"></h2>
+        <span id="status"></span>
+      </div>
+      <div id="items"></div>
+      <div class="sum" id="money"></div>
+      <div id="payLink" class="notice warn hidden"></div>
+      <div id="installmentLink" class="notice info hidden"></div>
+      <div>
+        <h3>Tiến trình xử lý</h3>
+        <ul class="timeline" id="timeline"></ul>
+      </div>
+      <div id="cancelBox" class="hidden" style="border-top:1px solid var(--line); padding-top:16px">
+        <div class="field" style="max-width:340px"><label for="reason">Lý do hủy đơn</label>
+          <select id="reason"><option>Đổi ý, không mua nữa</option><option>Muốn đổi sang máy khác</option><option>Đặt nhầm</option><option>Lý do khác</option></select>
+        </div>
+        <button type="button" class="btn danger" onclick="cancelOrder()">Hủy đơn hàng</button>
+      </div>
+      <p id="noCancel" class="small muted hidden">Đơn đã xuất kho nên không thể tự hủy. Vui lòng liên hệ cửa hàng để được hướng dẫn hoàn hàng.</p>
+    </div>
+
+    <div class="two">
+      <form class="panel" id="profileForm">
+        <h2>Thông tin của tôi</h2>
+        <div class="field"><label for="name">Họ tên</label><input type="text" id="name" required></div>
+        <div class="field"><label for="phone">Số điện thoại (dùng để đăng nhập)</label><input type="tel" id="phone" disabled></div>
+        <div class="field"><label for="address">Địa chỉ nhận hàng mặc định</label><input type="text" id="address" placeholder="Tự điền vào giỏ hàng khi bạn chọn giao tận nơi"></div>
+        <button class="btn">Lưu thông tin</button>
+      </form>
+
+      <form class="panel" id="passwordForm">
+        <h2>Đổi mật khẩu</h2>
+        <div class="field"><label for="oldPassword">Mật khẩu hiện tại</label><input type="password" id="oldPassword" required autocomplete="current-password"></div>
+        <div class="field"><label for="newPassword">Mật khẩu mới (từ 6 ký tự)</label><input type="password" id="newPassword" required minlength="6" autocomplete="new-password"></div>
+        <button class="btn outline">Đổi mật khẩu</button>
+      </form>
+    </div>
+  </main>
+
+  <script src="js/common.js"></script>
+  <script>
+    renderHeader('account');
+    // Chưa đăng nhập thì sang trang đăng nhập, xong quay lại đây
+    if (!getCustomer()) location.replace('login.html?next=account.html');
+
+    let openCode = null;          // mã đơn đang xem chi tiết
+
+    function message(kind, text) {
+      $('message').classList.remove('hidden');
+      show('message', kind, text);
+    }
+
+    function logout() {
+      clearCustomer();
+      location.href = 'index.html';
+    }
+
+    // Token hết hạn (máy chủ trả 401, api() đã xóa tài khoản khỏi trình duyệt): mời đăng nhập lại
+    function expired(err) {
+      if (err.code !== 'CUSTOMER_UNAUTHENTICATED') return false;
+      location.replace('login.html?next=account.html');
+      return true;
+    }
+
+    // ---------------- Hồ sơ ----------------
+    function fillProfile(me) {
+      $('hello').textContent = 'Xin chào, ' + me.full_name;
+      $('name').value = me.full_name;
+      $('phone').value = me.phone;
+      $('address').value = me.address;
+    }
+
+    $('profileForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const me = await api('/customers/me', 'PATCH', { full_name: $('name').value.trim(), address: $('address').value.trim() });
+        setCustomer(me);
+        fillProfile(me);
+        renderHeader('account');
+        message('ok', 'Đã lưu thông tin.');
+      } catch (err) {
+        if (!expired(err)) message('bad', err.message);
+      }
+    });
+
+    $('passwordForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const result = await api('/customers/me/password', 'POST', { old_password: $('oldPassword').value, new_password: $('newPassword').value });
+        setCustomer(getCustomer(), result.token);       // máy chủ cấp token mới; các máy khác đang đăng nhập bị đăng xuất (v1.7.0)
+        $('passwordForm').reset();
+        message('ok', 'Đã đổi mật khẩu. Các thiết bị khác đang đăng nhập tài khoản này đã bị đăng xuất.');
+      } catch (err) {
+        if (!expired(err)) message('bad', err.message);
+      }
+    });
+
+    // ---------------- Đơn hàng của tôi ----------------
+    const orderId = (code) => code.replace('MTM-', '');
+    const unpaid = (status) => status === 'MOI_TAO' || status === 'CHO_THANH_TOAN';
+
+    async function loadOrders() {
+      const orders = await api('/customers/me/orders');
+      // Mỗi đơn một dòng: bên trái là mã đơn và sản phẩm, bên phải là tiền, trạng thái, nút Xem (điện thoại thì xuống dòng)
+      $('orders').innerHTML = orders.length === 0
+        ? '<p class="muted">Bạn chưa có đơn nào đặt bằng tài khoản này. <a href="index.html">Xem điện thoại</a></p>'
+        : orders.map((o) => `
+            <div class="order">
+              <div class="what"><b>${o.order_code}</b> <span class="small muted">${time(o.created_at)}</span><br>
+                ${o.items.map(esc).join('<br>')}<br><span class="small muted">${DELIVERY[o.delivery_type]}</span></div>
+              <div class="side"><span class="price">${money(o.total)}</span> ${statusTag(o.status)}
+                <button type="button" class="btn small ${openCode === o.order_code ? '' : 'outline'}" onclick="openOrder('${o.order_code}')">Xem</button></div>
+            </div>`).join('');
+    }
+
+    async function drawOpenOrder() {
+      if (!openCode) return;
+      const o = await api('/customers/me/orders/' + openCode);
+      $('result').classList.remove('hidden');
+      drawOrder(o);          // js/common.js
+      // Đơn chưa thanh toán trước: nhắc và dẫn tới trang mã QR
+      $('payLink').classList.toggle('hidden', !unpaid(o.status));
+      if (unpaid(o.status)) {
+        $('payLink').innerHTML = `Đơn chưa được thanh toán trước. <a href="payment.html?order=${orderId(o.order_code)}">Mở mã QR để thanh toán</a>`;
+      }
+    }
+
+    async function openOrder(code) {
+      openCode = code;
+      try {
+        await drawOpenOrder();
+        await loadOrders();
+        $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (err) {
+        if (!expired(err)) message('bad', err.message);
+      }
+    }
+
+    // Hủy đơn của mình: máy chủ kiểm tra đơn thuộc tài khoản này nên không cần mã OTP
+    async function cancelOrder() {
+      if (!confirm('Bạn chắc chắn muốn hủy đơn hàng này?')) return;
+      try {
+        const r = await api(`/customers/me/orders/${openCode}/cancel`, 'POST', { reason: $('reason').value });
+        await drawOpenOrder();
+        await loadOrders();
+        message('ok', 'Đã hủy đơn hàng.' + (r.refund_amount ? ` Số tiền ${money(r.refund_amount)} sẽ được hoàn trong tối đa 3 ngày làm việc.` : ''));
+      } catch (err) {
+        if (!expired(err)) message('bad', err.message);
+      }
+    }
+
+    // Tải lần đầu, rồi hỏi lại mỗi 5 giây để trạng thái đơn tự cập nhật (vừa chuyển khoản xong, Sale vừa gọi xác nhận...)
+    (async () => {
+      if (!getCustomer()) return;
+      fillProfile(getCustomer());
+      try {
+        const me = await api('/customers/me');
+        setCustomer(me);
+        fillProfile(me);
+        await loadOrders();
+        if (param('order')) await openOrder('MTM-' + parseInt(param('order').replace(/\D/g, ''), 10));
+      } catch (err) {
+        if (!expired(err)) message('bad', err.message);
+        return;
+      }
+      setInterval(() => { loadOrders().catch(expired); drawOpenOrder().catch(expired); }, 5000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sản phẩm - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap">
+    <div class="row spread" style="margin-bottom:12px">
+      <h2 style="margin:0">Sản phẩm</h2>
+      <div class="row">
+        <span class="small muted" id="roleNote"></span>
+        <button type="button" class="btn small hidden" id="openNew" onclick="openNew()">Thêm sản phẩm</button>
+      </div>
+    </div>
+
+    <!-- Thêm sản phẩm mới: chỉ Chủ cửa hàng (bổ sung v1.3.0) -->
+    <section class="panel hidden" id="newPanel" style="margin-bottom:16px">
+      <h3 style="margin-top:0">Thêm sản phẩm mới</h3>
+      <p class="notice info">Mã SKU phải trùng mã của máy trên POS. Giá bán và tồn kho nhập ở đây là số ban đầu, phải khớp với POS;
+        sau đó POS tự cập nhật lên Website.</p>
+      <form id="newForm" onsubmit="createProduct(event)" style="margin-top:14px">
+        <div class="fields">
+          <div class="field"><label for="nBrand">Hãng</label><input type="text" id="nBrand" list="brands" required placeholder="Ví dụ: Apple"></div>
+          <div class="field"><label for="nModel">Dòng máy</label><input type="text" id="nModel" required placeholder="Ví dụ: iPhone 16 Pro"></div>
+          <div class="field full"><label for="nDesc">Mô tả</label><textarea id="nDesc" required></textarea></div>
+        </div>
+
+        <h4 style="margin:6px 0 4px">Hình ảnh</h4>
+        <div class="fields">
+          <div class="field"><label for="nFiles">Tải ảnh từ máy (chọn được nhiều ảnh)</label>
+            <input type="file" id="nFiles" accept="image/jpeg,image/png,image/webp" multiple onchange="previewNew()">
+            <div class="small muted" id="nFilesNote">Tối đa 8 ảnh JPG, PNG hoặc WebP. Ảnh chọn đầu tiên là ảnh chính.</div>
+            <div class="img-admin" id="nPreview"></div></div>
+          <div class="field"><label for="nImage">Hoặc dán link hình ảnh (không bắt buộc)</label><input type="url" id="nImage" placeholder="https://...">
+            <div class="small muted">Không có ảnh nào thì Website dùng hình minh họa theo màu máy.</div></div>
+        </div>
+
+        <h4 style="margin:6px 0 4px">Thông số kỹ thuật</h4>
+        <p class="small muted" style="margin:0 0 8px">Mỗi dòng một thông số, dạng "Tên: giá trị". Nhóm nào để trống thì không hiện trên Website.</p>
+        <div class="spec-inputs" id="nSpecs"></div>
+
+        <div class="field" style="margin-top:12px"><label for="nCommit">Cam kết hiện dưới hình sản phẩm (mỗi dòng một ý)</label>
+          <textarea id="nCommit"></textarea>
+          <div class="small muted">Đã điền sẵn cam kết chung của cửa hàng; sửa lại cho đúng với máy này, ví dụ bộ sản phẩm đi kèm.</div></div>
+        <label class="check field"><input type="checkbox" id="nShow" checked> <span>Hiện ngay trên Website sau khi lưu</span></label>
+
+        <h4 style="margin:6px 0 8px">Các phiên bản</h4>
+        <div id="nVariants" class="stack"></div>
+        <button type="button" class="btn small outline" onclick="addVariantCard()" style="margin-top:12px">Thêm dòng phiên bản</button>
+
+        <div id="newMessage" class="hidden" style="margin-top:14px"></div>
+        <div class="row" style="margin-top:16px">
+          <button class="btn" id="saveNew">Lưu sản phẩm</button>
+          <button type="button" class="btn outline" onclick="closeNew()">Hủy</button>
+        </div>
+      </form>
+    </section>
+    <datalist id="brands"></datalist>
+
+    <div id="list" class="stack"></div>
+  </main>
+
+  <script src="../js/common.js"></script>
+  <script src="../js/admin.js"></script>
+  <script>
+    const isAdmin = user.role === 'ADMIN';
+    const canEdit = isAdmin || user.role === 'MARKETING';      // FR82: Marketing quản trị nội dung, không sửa giá/tồn kho
+    const CONDITIONS = ['Mới Fullbox', 'Likenew 99%', 'Likenew 98%', 'Likenew 97%'];
+    $('roleNote').textContent = isAdmin
+      ? 'Chủ cửa hàng xem được giá nhập, lợi nhuận gộp và thêm, xóa sản phẩm.'
+      : 'Giá bán và tồn kho được đồng bộ từ POS nên chỉ đọc.';
+    if (isAdmin) $('openNew').classList.remove('hidden');
+
+    // ---------------- Một khối nhập phiên bản (dùng cho cả "Thêm sản phẩm" và "Thêm phiên bản") ----------------
+    function variantFields(removable) {
+      return `
+        <div class="vgrid">
+          <div class="field"><label>Mã SKU</label><input type="text" name="sku" required maxlength="40" placeholder="IP16P-256-DEN"></div>
+          <div class="field"><label>Dung lượng</label><input type="text" name="storage" required maxlength="20" placeholder="256GB"></div>
+          <div class="field"><label>Màu</label>
+            <div class="color-pair"><input type="text" name="color" required maxlength="50" placeholder="Titan Đen">
+              <input type="color" name="color_hex" value="#3a3a3c" title="Màu dùng cho hình minh họa"></div></div>
+          <div class="field"><label>Tình trạng</label>
+            <select name="condition" onchange="toggleBattery(this)">${CONDITIONS.map((c) => `<option>${c}</option>`).join('')}</select></div>
+          <div class="field"><label>% pin (máy Likenew)</label><input type="number" name="battery" min="50" max="100" disabled placeholder="Chỉ máy Likenew"></div>
+          <div class="field"><label>Giá bán (đ)</label><input type="number" name="price" required min="1" step="1"></div>
+          <div class="field"><label>Giá nhập (đ)</label><input type="number" name="cost_price" required min="1" step="1"></div>
+          <div class="field"><label>Tồn kho ban đầu</label><input type="number" name="stock" required min="0" step="1" value="0"></div>
+        </div>
+        ${removable ? '<button type="button" class="btn small danger" onclick="removeVariantCard(this)">Bỏ phiên bản này</button>' : ''}`;
+    }
+
+    function toggleBattery(select) {
+      const battery = select.closest('.vgrid').querySelector('[name=battery]');
+      battery.disabled = select.value === 'Mới Fullbox';
+      battery.required = !battery.disabled;
+      if (battery.disabled) battery.value = '';
+    }
+
+    function readVariant(box) {
+      const get = (name) => box.querySelector(`[name=${name}]`).value.trim();
+      const int = (name) => (get(name) === '' ? null : Number(get(name)));
+      return { sku: get('sku').toUpperCase(), storage: get('storage'), color: get('color'), color_hex: get('color_hex'),
+               condition: get('condition'), battery: int('battery'), price: int('price'), cost_price: int('cost_price'), stock: int('stock') };
+    }
+
+    // ---------------- Thêm sản phẩm mới ----------------
+    function addVariantCard() {
+      const card = document.createElement('div');
+      card.className = 'variant-card';
+      card.innerHTML = variantFields(true);
+      $('nVariants').appendChild(card);
+      refreshRemoveButtons();
+    }
+    function removeVariantCard(button) {
+      button.closest('.variant-card').remove();
+      refreshRemoveButtons();
+    }
+    // Luôn còn ít nhất một phiên bản: chỉ có một dòng thì ẩn nút "Bỏ phiên bản này"
+    function refreshRemoveButtons() {
+      const cards = $('nVariants').querySelectorAll('.variant-card');
+      cards.forEach((card) => card.querySelector('.danger').classList.toggle('hidden', cards.length === 1));
+    }
+
+    // ---------------- Thông số chia nhóm, ảnh, cam kết (v1.4.0) ----------------
+    let DEFAULTS = { commitments: '', image_max: 8 };
+
+    // Mỗi nhóm thông số một ô nhập; nhóm chuẩn có gợi ý mẫu
+    function specInputs(text) {
+      return parseSpecs(text).map((g) => {
+        const known = SPEC_GROUPS.find((x) => x.title === g.title);
+        return `<div class="field"><label>${esc(g.title)}</label>
+          <textarea class="spec-input" data-title="${esc(g.title)}" placeholder="${known ? esc(known.hint) : ''}">${esc(g.lines.join('\n'))}</textarea></div>`;
+      }).join('');
+    }
+    function readSpecs(box) {
+      return composeSpecs([...box.querySelectorAll('.spec-input')].map((t) => ({
+        title: t.dataset.title, lines: t.value.split('\n').map((x) => x.trim()).filter(Boolean)
+      })));
+    }
+
+    function checkFiles(files, have) {
+      if (have + files.length > DEFAULTS.image_max) return `Mỗi sản phẩm tối đa ${DEFAULTS.image_max} ảnh tải lên` + (have ? ` (đang có ${have} ảnh).` : '.');
+      const bad = files.find((f) => !['image/jpeg', 'image/png', 'image/webp'].includes(f.type));
+      return bad ? `${bad.name} không phải ảnh JPG, PNG hoặc WebP.` : '';
+    }
+
+    function previewNew() {
+      const files = [...$('nFiles').files];
+      const problem = checkFiles(files, 0);
+      $('nFilesNote').textContent = problem || (files.length ? `Đã chọn ${files.length} ảnh. Ảnh đầu tiên là ảnh chính.` : 'Tối đa 8 ảnh JPG, PNG hoặc WebP. Ảnh chọn đầu tiên là ảnh chính.');
+      $('nFilesNote').className = 'small ' + (problem ? 'error-text' : 'muted');
+      $('nPreview').querySelectorAll('img').forEach((img) => URL.revokeObjectURL(img.src));
+      $('nPreview').innerHTML = problem ? '' : files.map((f) => `<figure><img src="${URL.createObjectURL(f)}" alt=""></figure>`).join('');
+      return !problem;
+    }
+
+    function openNew() {
+      $('newPanel').classList.remove('hidden');
+      if ($('nSpecs').children.length === 0) $('nSpecs').innerHTML = specInputs('');
+      if ($('nCommit').value === '') $('nCommit').value = DEFAULTS.commitments;
+      if ($('nVariants').children.length === 0) addVariantCard();
+      $('nBrand').focus();
+    }
+    function closeNew() {
+      $('newForm').reset();
+      $('nVariants').innerHTML = '';
+      $('nSpecs').innerHTML = '';
+      previewNew();
+      $('newMessage').classList.add('hidden');
+      $('newPanel').classList.add('hidden');
+    }
+
+    async function createProduct(event) {
+      event.preventDefault();
+      const body = {
+        brand: $('nBrand').value.trim(), model: $('nModel').value.trim(), description: $('nDesc').value.trim(),
+        specs: readSpecs($('nSpecs')), image_url: $('nImage').value.trim(), commitments: $('nCommit').value.trim(), hidden: !$('nShow').checked,
+        variants: [...$('nVariants').querySelectorAll('.variant-card')].map(readVariant)
+      };
+      const files = [...$('nFiles').files];
+      if (!previewNew()) return;
+      $('saveNew').disabled = true;
+      try {
+        const created = await api('/admin/products', 'POST', body);
+        const name = `${body.brand} ${body.model}`;
+        // Sản phẩm đã lưu xong mới tải ảnh. Ảnh lỗi thì sản phẩm vẫn còn, thêm ảnh lại ở mục "Sửa nội dung hiển thị".
+        let imageNote = '';
+        if (files.length) {
+          try {
+            await uploadProductImages(created.id, files);
+            imageNote = ` và ${files.length} ảnh`;
+          } catch (err) {
+            imageNote = `. Chưa tải được ảnh (${err.message}); hãy thêm ảnh ở mục "Sửa nội dung hiển thị"`;
+          }
+        }
+        closeNew();
+        banner(imageNote.startsWith('.') ? 'warn' : 'ok', `Đã thêm ${name} với ${body.variants.length} phiên bản${imageNote}` + (body.hidden ? ' (đang ẩn trên Website).' : '.'));
+        load();
+      } catch (err) {
+        $('newMessage').classList.remove('hidden');
+        show('newMessage', 'bad', err.message);          // giữ nguyên nội dung đã nhập để sửa lại
+      } finally {
+        $('saveNew').disabled = false;
+      }
+    }
+
+    // ---------------- Danh sách sản phẩm ----------------
+    function productTag(p) {
+      if (p.discontinued) return '<span class="tag bad">Ngừng kinh doanh</span>';
+      return p.hidden ? '<span class="tag off">Đang ẩn trên Website</span>' : '<span class="tag ok">Đang hiển thị</span>';
+    }
+
+    // Nút của Chủ cửa hàng cho từng sản phẩm: thêm phiên bản, ngừng kinh doanh / kinh doanh lại, xóa
+    function adminTools(p) {
+      const sold = p.variants.some((v) => v.in_use);
+      const status = p.discontinued
+        ? `<button type="button" class="btn small" onclick="setStatus(${p.id}, false)">Kinh doanh lại</button>`
+        : `<button type="button" class="btn small outline" onclick="setStatus(${p.id}, true)">Ngừng kinh doanh</button>`;
+      const remove = sold
+        ? '<span class="small muted">Đã có đơn hàng nên không xóa hẳn được; dùng "Ngừng kinh doanh" để gỡ khỏi Website.</span>'
+        : `<button type="button" class="btn small danger" onclick="removeProduct(${p.id})">Xóa sản phẩm</button>`;
+      return `
+        <details style="margin-top:12px">
+          <summary><b>Thêm phiên bản</b></summary>
+          <form class="variant-card" onsubmit="addVariant(event, ${p.id})" style="margin-top:12px">
+            ${variantFields(false)}
+            <button class="btn small">Lưu phiên bản</button>
+          </form>
+        </details>
+        <div class="row" style="margin-top:12px">${status}${remove}</div>`;
+    }
+
+    function contentForm(p) {
+      // Sản phẩm đã ngừng kinh doanh chỉ mở bán lại bằng nút "Kinh doanh lại" của Chủ cửa hàng
+      const hiddenBox = p.discontinued
+        ? '<p class="small muted">Sản phẩm đã ngừng kinh doanh nên đang ẩn khỏi Website.</p>'
+        : `<label class="check field"><input type="checkbox" name="hidden" ${p.hidden ? 'checked' : ''}> <span>Ẩn sản phẩm khỏi Website</span></label>`;
+      return `
+        <details style="margin-top:12px">
+          <summary><b>Sửa nội dung hiển thị</b></summary>
+          <form onsubmit="save(event, ${p.id})" style="margin-top:12px">
+            <div class="field"><label>Mô tả</label><textarea name="description" required>${esc(p.description)}</textarea></div>
+            <label>Thông số kỹ thuật (mỗi dòng một thông số, dạng "Tên: giá trị")</label>
+            <div class="spec-inputs">${specInputs(p.specs)}</div>
+            <div class="field"><label>Cam kết hiện dưới hình sản phẩm (mỗi dòng một ý; để trống thì dùng cam kết chung)</label>
+              <textarea name="commitments" placeholder="${esc(DEFAULTS.commitments)}">${esc(p.commitments)}</textarea></div>
+            <div class="field"><label>Link hình ảnh (không bắt buộc)</label><input type="url" name="image_url" value="${esc(p.image_url)}"></div>
+            ${hiddenBox}
+            <button class="btn small">Lưu nội dung</button>
+          </form>
+          <div class="field" style="margin-top:16px"><label>Ảnh tải lên (ảnh đầu tiên là ảnh chính, hiện ở trang chủ)</label>
+            <div class="img-admin" id="imgs-${p.id}">${imageTiles(p.id, p.images)}</div>
+            <input type="file" accept="image/jpeg,image/png,image/webp" multiple onchange="addImages(${p.id}, this)" aria-label="Tải ảnh từ máy cho ${esc(p.model)}">
+            <div class="small muted">Chọn ảnh là tải lên ngay, không cần bấm Lưu. Tối đa 8 ảnh JPG, PNG hoặc WebP; ảnh lớn được tự thu nhỏ.</div></div>
+        </details>`;
+    }
+
+    // Các ảnh đã tải lên của một sản phẩm, kèm nút đặt làm ảnh chính và xóa
+    let IMAGES = {};
+    function imageTiles(id, images) {
+      IMAGES[id] = images;
+      if (!images.length) return '<span class="small muted">Chưa có ảnh tải lên.</span>';
+      return images.map((img, i) => `
+        <figure><img src="${esc(img.url)}" alt="Ảnh ${i + 1}" loading="lazy">
+          <figcaption>${i === 0 ? '<span class="tag ok">Ảnh chính</span>'
+            : `<button type="button" class="btn small outline" onclick="imageAction(${id}, ${img.id}, 'cover')">Đặt làm ảnh chính</button>`}
+            <button type="button" class="btn small danger" onclick="imageAction(${id}, ${img.id}, 'delete')">Xóa</button></figcaption></figure>`).join('');
+    }
+    // Chỉ vẽ lại khối ảnh của sản phẩm đó, để nội dung đang sửa dở ở các ô khác không bị mất
+    async function addImages(id, input) {
+      const files = [...input.files];
+      if (!files.length) return;
+      const problem = checkFiles(files, IMAGES[id].length);
+      try {
+        if (problem) throw new Error(problem);
+        input.disabled = true;
+        $('imgs-' + id).innerHTML = imageTiles(id, await uploadProductImages(id, files));
+        banner('ok', `Đã tải lên ${files.length} ảnh cho ${NAMES[id]}.`);
+      } catch (err) {
+        banner('bad', err.message);
+      } finally {
+        input.disabled = false;
+        input.value = '';
+      }
+    }
+    async function imageAction(id, imageId, action) {
+      if (action === 'delete' && !confirm('Xóa ảnh này khỏi sản phẩm?')) return;
+      try {
+        const images = action === 'delete'
+          ? await api(`/admin/products/${id}/images/${imageId}`, 'DELETE')
+          : await api(`/admin/products/${id}/images/${imageId}/cover`, 'PATCH');
+        $('imgs-' + id).innerHTML = imageTiles(id, images);
+      } catch (err) {
+        banner('bad', err.message);
+      }
+    }
+
+    let NAMES = {};          // id sản phẩm -> "Hãng Dòng máy", dùng trong câu hỏi xác nhận
+
+    async function load() {
+      if (canEdit && !DEFAULTS.commitments) DEFAULTS = await api('/admin/product-defaults');
+      const products = await api('/admin/products');
+      NAMES = Object.fromEntries(products.map((p) => [p.id, `${p.brand} ${p.model}`]));
+      $('brands').innerHTML = [...new Set(products.map((p) => p.brand))].map((b) => `<option value="${esc(b)}">`).join('');
+      // Máy chủ chỉ trả cost_price/gross_profit/in_use cho ADMIN nên các cột này tự biến mất với vai trò khác (AC6.1.1)
+      $('list').innerHTML = products.map((p) => `
+        <section class="panel${p.discontinued ? ' faded' : ''}">
+          <div class="row spread">
+            <h3 style="margin:0">${esc(p.brand)} ${esc(p.model)}</h3>
+            ${productTag(p)}
+          </div>
+          <div class="table-wrap" style="margin-top:10px"><table>
+            <tr><th>SKU</th><th>Phiên bản</th><th>Tình trạng</th><th class="num">Giá bán</th><th class="num">Tồn vật lý</th><th class="num">Khả dụng (ATP)</th>
+                ${isAdmin ? '<th class="num">Giá nhập</th><th class="num">Lợi nhuận gộp</th><th></th>' : ''}</tr>
+            ${p.variants.map((v) => `
+              <tr><td class="sku">${esc(v.sku)}</td><td><span class="dot inline" style="background:${esc(v.color_hex)}"></span>${esc(v.storage)}, ${esc(v.color)}</td>
+                  <td>${esc(v.condition)}${v.battery ? ', pin ' + v.battery + '%' : ''}</td>
+                  <td class="num">${money(v.price)}</td><td class="num">${v.stock}</td>
+                  <td class="num"><span class="tag ${v.atp > 0 ? 'ok' : 'warn'}">${v.atp}</span></td>
+                  ${isAdmin ? `<td class="num">${money(v.cost_price)}</td><td class="num">${money(v.gross_profit)}</td>
+                    <td>${!v.in_use && p.variants.length > 1
+                      ? `<button type="button" class="btn small danger" onclick="removeVariant(${p.id}, '${esc(v.sku)}')">Xóa</button>` : ''}</td>` : ''}</tr>`).join('')}
+          </table></div>
+          ${isAdmin ? adminTools(p) : ''}
+          ${canEdit ? contentForm(p) : ''}
+        </section>`).join('');
+    }
+
+    function save(event, id) {
+      event.preventDefault();
+      const f = event.target;
+      const body = { description: f.description.value, specs: readSpecs(f), commitments: f.commitments.value, image_url: f.image_url.value };
+      if (f.hidden) body.hidden = f.hidden.checked;
+      act(() => api(`/admin/products/${id}/content`, 'PUT', body));
+    }
+
+    // Lỗi thì giữ nguyên nội dung vừa nhập trong ô để sửa lại (không vẽ lại danh sách)
+    async function addVariant(event, id) {
+      event.preventDefault();
+      const variant = readVariant(event.target);
+      try {
+        await api(`/admin/products/${id}/variants`, 'POST', variant);
+        banner('ok', `Đã thêm phiên bản ${variant.sku} cho ${NAMES[id]}.`);
+        load();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function removeVariant(id, sku) {
+      if (!confirm(`Xóa phiên bản ${sku}? Chỉ xóa được phiên bản chưa từng có đơn hàng.`)) return;
+      act(() => api(`/admin/products/${id}/variants/${encodeURIComponent(sku)}`, 'DELETE'));
+    }
+
+    function removeProduct(id) {
+      if (!confirm(`Xóa hẳn ${NAMES[id]} cùng tất cả phiên bản? Việc này không hoàn tác được.`)) return;
+      act(() => api(`/admin/products/${id}`, 'DELETE'));
+    }
+
+    function setStatus(id, stop) {
+      if (stop && !confirm(`Ngừng kinh doanh ${NAMES[id]}? Sản phẩm sẽ bị gỡ khỏi Website, khách không đặt mới được. Đơn hàng đang có vẫn xử lý bình thường.`)) return;
+      act(() => api(`/admin/products/${id}/status`, 'PATCH', { discontinued: stop }));
+    }
+
+    load();
+  </script>
+</body>
+</html>

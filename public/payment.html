@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thanh toán - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap" style="max-width:560px">
+    <h1 id="title">Thanh toán đơn hàng</h1>
+    <div id="message" class="hidden"></div>
+
+    <!-- Bước 1: quét mã QR (US3.2) -->
+    <div class="panel qr-box hidden" id="qrPanel">
+      <p>Quét mã bằng ứng dụng ngân hàng để chuyển <b id="amount"></b></p>
+      <img id="qr" alt="Mã QR chuyển khoản">
+      <div class="sum" style="text-align:left; margin:14px auto 0; max-width:340px">
+        <span>Ngân hàng</span><b id="bank"></b>
+        <span>Số tài khoản</span><b id="account"></b>
+        <span>Nội dung</span><b id="content"></b>
+      </div>
+      <p class="muted small" style="margin:14px 0 4px">Máy đang được giữ cho bạn trong</p>
+      <div class="clock" id="clock">15:00</div>
+      <p class="small muted" style="margin-top:8px">Trang tự chuyển sang "thành công" khi tiền về, bạn không cần gửi ảnh chụp bill.</p>
+      <p class="notice warn small" style="margin-top:14px; text-align:left">Bản đồ án dùng mã QR mô phỏng.
+        Để thử chuyển khoản, mở <a href="simulator.html" target="_blank">trang giả lập ngân hàng</a>.</p>
+    </div>
+
+    <!-- Bước 2: biên lai điện tử (FR44) -->
+    <div class="panel hidden" id="donePanel">
+      <div class="notice ok" id="doneText"></div>
+      <div class="sum" style="margin-top:16px" id="receipt"></div>
+      <div class="row" style="margin-top:18px">
+        <a class="btn" id="afterPay" href="track.html">Tra cứu đơn hàng</a>
+        <a class="btn outline" href="index.html">Tiếp tục xem máy</a>
+      </div>
+    </div>
+  </main>
+
+  <script src="js/qrcode.min.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    renderHeader('');
+
+    const orderId = param('order');
+    let expiresAt = null;
+    let timer = null;
+
+    function fail(text) {
+      clearInterval(timer);
+      $('qrPanel').classList.add('hidden');
+      $('message').classList.remove('hidden');
+      show('message', 'bad', text);
+      // Luôn có lối đi tiếp: xem lại đơn hoặc quay về trang sản phẩm
+      $('message').insertAdjacentHTML('beforeend', ' <a href="track.html">Tra cứu đơn hàng</a> hoặc <a href="index.html">xem điện thoại</a>.');
+    }
+
+    // Tạo (hoặc lấy lại) mã QR. Máy chủ giữ hàng trước rồi mới sinh mã (BR05).
+    async function createQr() {
+      const qr = await api(`/orders/${orderId}/payments/qr`, 'POST');
+      $('qr').src = await qrImage(qr.qr_text);
+      $('amount').textContent = money(qr.amount);
+      $('bank').textContent = qr.bank.name;
+      $('account').textContent = qr.bank.account;
+      $('content').textContent = qr.content;
+      expiresAt = new Date(qr.expires_at);
+      $('qrPanel').classList.remove('hidden');
+    }
+
+    function showDone(order) {
+      clearInterval(timer);
+      $('qrPanel').classList.add('hidden');
+      $('donePanel').classList.remove('hidden');
+      $('title').textContent = order.status === 'DA_COC' ? 'Đặt cọc thành công' : 'Thanh toán thành công';
+      $('doneText').textContent = `Cửa hàng đã nhận ${money(order.paid)}. Nhân viên sẽ gọi xác nhận với bạn trong 5 phút.`;
+      const later = order.delivery_type === 'PICKUP' ? 'Trả tại quầy khi nhận máy' : 'Trả khi nhận hàng (COD)';
+      $('receipt').innerHTML = `
+        <span>Mã đơn hàng</span><b>${esc(order.order_code)}</b>
+        <span>Tổng tiền</span><span>${money(order.total)}</span>
+        <span>Đã nhận</span><b>${money(order.paid)}</b>
+        <span>${later}</span><span>${money(order.remaining)}</span>
+        <span>Thời gian</span><span>${time(new Date().toISOString())}</span>`;
+    }
+
+    // Hỏi lại trạng thái đơn mỗi 2 giây: Webhook ngân hàng về thì đơn đổi trạng thái và trang tự chuyển
+    async function poll() {
+      const order = await api(`/orders/${orderId}/public`);
+      if (order.status === 'DA_COC' || order.status === 'DA_THANH_TOAN') return showDone(order);
+      if (order.status === 'THANH_TOAN_LECH') {
+        return fail(`Số tiền chuyển khoản chưa khớp với đơn ${order.order_code}. Thu ngân sẽ kiểm tra và liên hệ với bạn.`);
+      }
+      if (order.status === 'DA_HUY') {
+        return fail(`Đơn ${order.order_code} đã hủy vì quá hạn thanh toán. Vui lòng đặt lại, giá áp dụng theo thời điểm đặt mới.`);
+      }
+      if (order.status !== 'CHO_THANH_TOAN') {
+        return fail(`Đơn ${order.order_code} đang ở trạng thái "${order.status_label}". Bạn có thể xem chi tiết ở trang Tra cứu đơn hàng.`);
+      }
+      if (expiresAt < Date.now()) await createQr().catch(() => {});   // mã hết hạn nhưng máy còn được giữ -> tạo mã mới
+    }
+
+    // Đồng hồ đếm ngược thời gian giữ máy, cập nhật mỗi giây
+    setInterval(() => {
+      if (!expiresAt) return;
+      const left = (expiresAt - Date.now()) / 1000;
+      $('clock').textContent = clock(left);
+      $('clock').classList.toggle('late', left < 60);
+    }, 1000);
+
+    // Khách đang đăng nhập tài khoản: sau khi thanh toán thì xem đơn ở "Đơn hàng của tôi" (không cần OTP)
+    // (chỉ khi đơn này đúng là được đặt bằng tài khoản đó; đơn khác vẫn dẫn tới trang tra cứu bằng OTP)
+    if (getCustomer() && orderId) {
+      api('/customers/me/orders/MTM-' + encodeURIComponent(orderId)).then(() => {
+        $('afterPay').href = 'account.html?order=' + encodeURIComponent(orderId);
+        $('afterPay').textContent = 'Xem đơn hàng của tôi';
+      }, () => {});
+    }
+
+    (async () => {
+      if (!orderId) return fail('Trang này cần mã đơn hàng. Hãy đặt hàng từ giỏ hàng để nhận mã QR thanh toán.');
+      try {
+        const order = await api(`/orders/${orderId}/public`);
+        $('title').textContent = 'Thanh toán đơn ' + order.order_code;
+        if (order.status === 'MOI_TAO' || order.status === 'CHO_THANH_TOAN') await createQr();
+        await poll();
+        if ($('donePanel').classList.contains('hidden') && $('message').classList.contains('hidden')) timer = setInterval(poll, 2000);
+      } catch (err) {
+        fail(err.message);
+      }
+    })();
+  </script>
+</body>
+</html>

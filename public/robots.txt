@@ -1,0 +1,6 @@
+# Không đưa trang quản trị và API vào kết quả tìm kiếm (bổ sung v1.7.0).
+# Đây chỉ là lời nhắn cho máy tìm kiếm, không phải lớp bảo vệ: mọi API quản trị vẫn phải đăng nhập và đúng vai trò.
+User-agent: *
+Disallow: /admin/
+Disallow: /api/
+Disallow: /simulator.html

@@ -1,0 +1,47 @@
+name: User Story / công việc
+description: Một việc cần làm trong Sprint (chức năng mới, cải tiến)
+title: "USx.y – "
+labels: ["user-story"]
+body:
+  - type: input
+    id: story
+    attributes:
+      label: User Story
+      description: "Viết theo mẫu: Là <vai trò>, tôi muốn <việc cần làm> để <lợi ích>"
+      placeholder: Là Chủ cửa hàng, tôi muốn sắp xếp danh sách nhân viên theo vai trò để dễ tìm người
+    validations:
+      required: true
+  - type: dropdown
+    id: epic
+    attributes:
+      label: Thuộc Epic
+      options:
+        - "Epic 1: Sản phẩm, tồn kho"
+        - "Epic 2: Trả góp"
+        - "Epic 3: Đặt hàng, thanh toán"
+        - "Epic 4: Khuyến mãi, Pre-order"
+        - "Epic 5: Xử lý đơn, giao vận"
+        - "Epic 6: Phân quyền, bảo mật, báo cáo"
+        - "Bổ sung ngoài báo cáo"
+    validations:
+      required: true
+  - type: textarea
+    id: ac
+    attributes:
+      label: Tiêu chí chấp nhận (Acceptance Criteria)
+      description: Mỗi dòng một tiêu chí, viết sao cho thử được
+      placeholder: |
+        - [ ] Chọn "Theo vai trò" thì danh sách xếp Chủ cửa hàng, Sale, Kho, Thu ngân, Marketing
+        - [ ] Tải lại trang vẫn giữ cách sắp xếp
+    validations:
+      required: true
+  - type: input
+    id: points
+    attributes:
+      label: Story point (ước lượng)
+      placeholder: "3"
+  - type: textarea
+    id: notes
+    attributes:
+      label: Ghi chú kỹ thuật
+      description: Tệp dự kiến sửa, API, bảng CSDL liên quan (nếu biết)

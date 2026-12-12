@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nhân viên - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <!-- Quản lý tài khoản nhân viên (bổ sung ở v1.2.0), chỉ Chủ cửa hàng mở được trang này.
+       Ứng với dòng "Người dùng và Vai trò" của ma trận phân quyền (Bảng 3.22). -->
+  <main class="wrap stack">
+    <div id="message" class="hidden"></div>
+
+    <!-- Nhân viên bấm "Quên mật khẩu?" ở trang đăng nhập (bổ sung v1.7.0). Chỉ hiện khi có yêu cầu đang chờ. -->
+    <section class="panel hidden" id="requestPanel">
+      <h2>Yêu cầu đặt lại mật khẩu</h2>
+      <p class="small muted">Trước khi duyệt, hãy xác nhận đúng là nhân viên đó gửi (gặp trực tiếp hoặc gọi vào số điện thoại đã biết).
+        Duyệt xong, hệ thống cấp một mật khẩu tạm chỉ hiện cho bạn; nhân viên phải đổi mật khẩu ngay lần đăng nhập đầu.
+        Yêu cầu tự hết hạn sau 24 giờ.</p>
+      <div class="table-wrap"><table id="requests"></table></div>
+      <div id="tempBox" class="hidden" style="margin-top:12px"></div>
+    </section>
+
+    <section class="panel">
+      <div class="list-head">
+        <h2>Tài khoản nhân viên</h2>
+        <!-- Sắp xếp danh sách (v1.7.2). Lựa chọn được nhớ trên trình duyệt này. -->
+        <label class="sort-by">Sắp xếp
+          <select id="sortBy" onchange="changeSort()">
+            <option value="newest">Mới thêm trước</option>
+            <option value="oldest">Thêm lâu nhất trước</option>
+            <option value="role">Theo vai trò</option>
+          </select>
+        </label>
+      </div>
+      <!-- Màn hình hẹp: bảng cuộn ngang trong khung này, các ô chọn và nút giữ nguyên kích thước -->
+      <div class="table-wrap"><table id="list"></table></div>
+      <p class="small muted" style="margin-top:10px">Khóa tài khoản và đổi vai trò có hiệu lực ngay, kể cả khi nhân viên đang đăng nhập.
+        Không có xóa hẳn: nhân viên nghỉ việc thì khóa tài khoản, tên của họ vẫn giữ trong lịch sử đơn hàng và nhật ký.</p>
+    </section>
+
+    <form class="panel" id="createForm" style="max-width:720px">
+      <h2>Thêm nhân viên mới</h2>
+      <div class="fields">
+        <div class="field"><label for="username">Tên đăng nhập</label><input type="text" id="username" required placeholder="vd: sale3" autocomplete="off">
+          <span class="small muted">3-30 ký tự: chữ thường không dấu, số, dấu chấm, gạch dưới; có ít nhất một chữ cái.</span></div>
+        <div class="field"><label for="fullName">Họ tên</label><input type="text" id="fullName" required autocomplete="off"></div>
+      </div>
+      <div class="fields">
+        <div class="field"><label for="role">Vai trò</label><select id="role"></select></div>
+        <div class="field"><label for="password">Mật khẩu ban đầu (từ 6 ký tự)</label><input type="text" id="password" required minlength="6" autocomplete="off"></div>
+      </div>
+      <button class="btn">Tạo tài khoản</button>
+    </form>
+
+    <!-- Mã khôi phục của Chủ cửa hàng đang đăng nhập (bổ sung v1.7.0): dùng khi quên mật khẩu mà không có Chủ cửa hàng khác -->
+    <section class="panel" id="recoveryPanel" style="max-width:720px">
+      <h2>Mã khôi phục của bạn</h2>
+      <div id="onlyAdmin" class="notice warn hidden" style="margin-bottom:12px">Cửa hàng chỉ có một tài khoản Chủ cửa hàng. Nên tạo thêm
+        một tài khoản Chủ cửa hàng dự phòng (giao cho người đồng sở hữu hoặc người tin cậy) và tạo mã khôi phục, để quên mật khẩu
+        vẫn lấy lại được.</div>
+      <p class="small muted">Quên mật khẩu thì vào trang đăng nhập, bấm "Quên mật khẩu?" rồi chọn dùng mã khôi phục.
+        Mỗi mã dùng được một lần. Cất mã ở nơi an toàn ngoài máy tính (in ra giấy, cất cùng giấy tờ cửa hàng).</p>
+      <p id="recoveryStatus" style="margin:10px 0"></p>
+      <button type="button" class="btn outline" id="newCodes" onclick="createCodes()">Tạo bộ mã mới</button>
+      <div id="codesBox" class="hidden" style="margin-top:14px">
+        <div class="notice warn">Mã chỉ hiện một lần này. Hãy in hoặc chép ra giấy ngay. Bộ mã cũ (nếu có) đã hết hiệu lực.</div>
+        <ol class="codes" id="codes"></ol>
+        <div class="row" style="gap:8px">
+          <button type="button" class="btn small outline" onclick="copyCodes()">Sao chép</button>
+          <button type="button" class="btn small outline" onclick="printCodes()">In</button>
+          <button type="button" class="btn small" onclick="hideCodes()">Tôi đã cất mã</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="../js/common.js"></script>
+  <script src="../js/admin.js"></script>
+  <script>
+    // Tên vai trò lấy từ ROLE_NAME trong js/common.js
+    const ROLES = ['SALE', 'KHO', 'THUNGAN', 'MARKETING', 'ADMIN'];
+    $('role').innerHTML = ROLES.map((r) => `<option value="${r}">${ROLE_NAME[r]}</option>`).join('');
+
+    function message(kind, text) {
+      $('message').classList.remove('hidden');
+      show('message', kind, text);
+    }
+
+    let staff = [];
+
+    // Giữ danh sách đó khớp với thực tế: mỗi nhân viên một dòng gồm vai trò hiện tại, đang hoạt động hay bị khóa,
+    // và mật khẩu nếu trình duyệt này đã được nhớ (tài khoản vừa tạo hoặc vừa đặt lại mật khẩu ở đây)
+    function syncQuickLogins() {
+      const known = getQuickLogins();
+      saveQuickLogins(staff.map((s) => {
+        const old = known.find((a) => a.username === s.username);
+        return { username: s.username, role: s.role, active: s.active, password: old ? old.password : undefined };
+      }));
+    }
+
+    async function load() {
+      staff = await api('/admin/staff');
+      syncQuickLogins();
+      $('list').innerHTML = '<tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Ngày thêm</th><th>Trạng thái</th><th></th></tr>' +
+        sorted(staff).map((s) => {
+          const me = s.username === user.username;          // không tự đổi vai trò, không tự khóa tài khoản của mình
+          return `
+            <tr>
+              <td><b>${esc(s.username)}</b>${me ? ' <span class="small muted">(bạn)</span>' : ''}</td>
+              <td>${esc(s.full_name)}</td>
+              <td><select style="min-width:140px" onchange="setRole(${s.id}, this)" ${me ? 'disabled' : ''} aria-label="Vai trò của ${esc(s.username)}">
+                    ${ROLES.map((r) => `<option value="${r}" ${r === s.role ? 'selected' : ''}>${ROLE_NAME[r]}</option>`).join('')}</select></td>
+              <td style="white-space:nowrap">${s.created_at ? day(s.created_at.slice(0, 10)) : '<span class="muted" title="Tài khoản có từ trước khi web ghi ngày thêm">Không rõ</span>'}</td>
+              <td style="white-space:nowrap">${s.active ? '<span class="tag ok">Đang hoạt động</span>' : '<span class="tag bad">Đã khóa</span>'}
+                ${s.active && s.must_change_password ? '<span class="tag warn" title="Phải đổi mật khẩu ở lần đăng nhập tới">Mật khẩu tạm</span>' : ''}</td>
+              <td><div class="row" style="gap:6px; flex-wrap:nowrap">
+                ${me ? '<a class="btn small outline" href="change-password.html">Đổi mật khẩu</a>'
+                  : `<button type="button" class="btn small outline" onclick="resetPassword(${s.id})">Đặt lại mật khẩu</button>`}
+                ${me ? '' : (s.active
+                  ? `<button type="button" class="btn small danger" onclick="setActive(${s.id}, false)">Khóa</button>`
+                  : `<button type="button" class="btn small" onclick="setActive(${s.id}, true)">Mở khóa</button>`)}
+              </div></td>
+            </tr>`;
+        }).join('');
+    }
+
+    const find = (id) => staff.find((s) => s.id === id);
+
+    // ---------------- Sắp xếp (v1.7.2) ----------------
+    // Ngày thêm: so theo thứ tự tạo tài khoản (id tăng dần), nên tài khoản cũ không rõ ngày vẫn đứng đúng chỗ.
+    // Vai trò: Chủ cửa hàng, Sale, Kho, Thu ngân, Marketing; cùng vai trò thì tài khoản thêm trước đứng trước.
+    const ROLE_ORDER = ['ADMIN', 'SALE', 'KHO', 'THUNGAN', 'MARKETING'];
+    let sortBy = 'newest';
+    try { sortBy = localStorage.getItem('staff_sort') || 'newest'; } catch (e) { /* trình duyệt chặn bộ nhớ: dùng mặc định */ }
+    if (!['newest', 'oldest', 'role'].includes(sortBy)) sortBy = 'newest';
+    $('sortBy').value = sortBy;
+
+    function sorted(list) {
+      const copy = list.slice();
+      if (sortBy === 'oldest') return copy.sort((a, b) => a.id - b.id);
+      if (sortBy === 'role') return copy.sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.id - b.id);
+      return copy.sort((a, b) => b.id - a.id);
+    }
+
+    function changeSort() {
+      sortBy = $('sortBy').value;
+      try { localStorage.setItem('staff_sort', sortBy); } catch (e) { /* bỏ qua */ }
+      load();
+    }
+
+    // Gửi thay đổi, báo kết quả ở đầu trang rồi vẽ lại danh sách (kể cả khi lỗi, để ô chọn trở về giá trị thật)
+    async function update(id, changes, done) {
+      try {
+        await api('/admin/staff/' + id, 'PATCH', changes);
+        if (changes.password) rememberLogin(find(id).username, changes.password);      // js/common.js: để trang đăng nhập điền sẵn được
+        message('ok', done);
+      } catch (err) {
+        message('bad', err.message);
+      }
+      await load();
+    }
+
+    function setRole(id, select) {
+      const s = find(id);
+      update(id, { role: select.value }, `Đã đổi vai trò của ${s.username} thành ${ROLE_NAME[select.value]}.`);
+    }
+
+    function setActive(id, active) {
+      const s = find(id);
+      if (!active && !confirm(`Khóa tài khoản ${s.username}? Nhân viên này sẽ bị đăng xuất ngay và không đăng nhập lại được.`)) return;
+      update(id, { active }, active ? `Đã mở khóa tài khoản ${s.username}.` : `Đã khóa tài khoản ${s.username}.`);
+    }
+
+    function resetPassword(id) {
+      const s = find(id);
+      const password = prompt(`Mật khẩu tạm cho ${s.username} (từ 6 ký tự). Nhân viên sẽ phải đổi sang mật khẩu riêng khi đăng nhập:`);
+      if (password === null) return;          // bấm Hủy
+      update(id, { password }, `Đã đặt mật khẩu tạm cho ${s.username}. Hãy báo cho nhân viên; họ sẽ phải đổi mật khẩu khi đăng nhập.`);
+    }
+
+    $('createForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const s = await api('/admin/staff', 'POST', {
+          username: $('username').value.trim(), full_name: $('fullName').value.trim(), role: $('role').value, password: $('password').value });
+        rememberLogin(s.username, $('password').value);
+        $('createForm').reset();
+        message('ok', `Đã tạo tài khoản ${s.username} (${ROLE_NAME[s.role]}). Tài khoản đã có trong ô "Điền nhanh tài khoản" ở trang đăng nhập.`);
+      } catch (err) {
+        message('bad', err.message);
+      }
+      await load();
+    });
+
+    // ---------------- Yêu cầu đặt lại mật khẩu (v1.7.0) ----------------
+    let requests = [];
+    async function loadRequests() {
+      requests = await api('/admin/password-requests');
+      $('requestPanel').classList.toggle('hidden', requests.length === 0 && $('tempBox').classList.contains('hidden'));
+      $('requests').innerHTML = requests.length === 0 ? '<tr><td class="muted">Không còn yêu cầu nào đang chờ.</td></tr>'
+        : '<tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Gửi lúc</th><th></th></tr>' + requests.map((r) => `
+          <tr>
+            <td><b>${esc(r.username)}</b></td><td>${esc(r.full_name)}</td><td>${ROLE_NAME[r.role]}</td>
+            <td style="white-space:nowrap">${time(r.created_at)}</td>
+            <td><div class="row" style="gap:6px; flex-wrap:nowrap">${r.username === user.username
+              ? '<span class="small muted">Yêu cầu của bạn: nhờ Chủ cửa hàng khác duyệt hoặc dùng mã khôi phục</span>'
+              : `<button type="button" class="btn small" onclick="approve(${r.id})">Duyệt, cấp mật khẩu tạm</button>
+                 <button type="button" class="btn small outline" onclick="reject(${r.id})">Từ chối</button>`}</div></td>
+          </tr>`).join('');
+    }
+
+    async function approve(id) {
+      const r = requests.find((x) => x.id === id);
+      if (!confirm(`Bạn đã xác nhận đúng là ${r.full_name} (${r.username}) gửi yêu cầu này chưa?\n\nDuyệt xong, mật khẩu cũ của tài khoản này hết dùng được.`)) return;
+      try {
+        const result = await api(`/admin/password-requests/${id}/approve`, 'POST', {});
+        $('tempBox').classList.remove('hidden');
+        $('tempBox').innerHTML = `<div class="notice ok">Mật khẩu tạm của <b>${esc(result.username)}</b>:
+          <span class="temp-password">${esc(result.temp_password)}</span>
+          Đọc hoặc đưa trực tiếp cho nhân viên, không gửi qua nhóm chat chung. Mật khẩu này chỉ hiện một lần,
+          hết hạn lúc ${time(result.expires_at)} nếu chưa dùng. Khi đăng nhập, nhân viên sẽ phải đặt mật khẩu riêng.
+          <div style="margin-top:8px"><button type="button" class="btn small outline" onclick="closeTemp()">Đã báo cho nhân viên</button></div></div>`;
+      } catch (err) {
+        message('bad', err.message);
+      }
+      await Promise.all([loadRequests(), load()]);
+    }
+
+    function closeTemp() {
+      $('tempBox').classList.add('hidden');
+      $('tempBox').innerHTML = '';
+      loadRequests();
+    }
+
+    async function reject(id) {
+      const r = requests.find((x) => x.id === id);
+      if (!confirm(`Từ chối yêu cầu của ${r.username}? Mật khẩu của tài khoản này giữ nguyên.`)) return;
+      try {
+        await api(`/admin/password-requests/${id}/reject`, 'POST', {});
+        message('ok', `Đã từ chối yêu cầu của ${r.username}.`);
+      } catch (err) {
+        message('bad', err.message);
+      }
+      loadRequests();
+    }
+
+    // ---------------- Mã khôi phục (v1.7.0) ----------------
+    let shownCodes = [];
+    async function loadRecovery() {
+      const info = await api('/admin/recovery-codes');
+      $('onlyAdmin').classList.toggle('hidden', !info.only_admin);
+      $('recoveryStatus').innerHTML = info.remaining > 0
+        ? `Còn <b>${info.remaining}</b> mã chưa dùng (tạo lúc ${time(info.created_at)}).`
+          + (info.remaining <= 2 ? ' <span class="tag warn">Sắp hết: nên tạo bộ mới</span>' : '')
+        : 'Bạn chưa có mã khôi phục nào.';
+    }
+
+    async function createCodes() {
+      if ($('recoveryStatus').textContent.startsWith('Còn')
+        && !confirm('Tạo bộ mã mới thì các mã cũ chưa dùng sẽ hết hiệu lực. Tiếp tục?')) return;
+      try {
+        shownCodes = (await api('/admin/recovery-codes', 'POST', {})).codes;
+        $('codes').innerHTML = shownCodes.map((c) => `<li>${esc(c)}</li>`).join('');
+        $('codesBox').classList.remove('hidden');
+      } catch (err) {
+        message('bad', err.message);
+      }
+      loadRecovery();
+    }
+
+    function copyCodes() {
+      const text = 'Mã khôi phục Minh Trí Mobile - tài khoản ' + user.username + '\n' + shownCodes.join('\n');
+      navigator.clipboard.writeText(text).then(() => message('ok', 'Đã sao chép 8 mã. Hãy dán vào nơi an toàn rồi xóa khỏi bộ nhớ tạm.'),
+        () => message('warn', 'Trình duyệt không cho sao chép. Hãy chép tay hoặc bấm In.'));
+    }
+
+    // In riêng tờ mã (không in cả trang quản trị)
+    function printCodes() {
+      const sheet = window.open('', '_blank', 'width=520,height=640');
+      if (!sheet) return message('warn', 'Trình duyệt đang chặn cửa sổ mới. Hãy cho phép cửa sổ bật lên hoặc chép tay các mã.');
+      sheet.document.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Mã khôi phục</title>
+        <style>body{font-family:Arial,sans-serif;padding:24px}ol{font:600 18px/1.8 Consolas,monospace}</style></head><body>
+        <h2>Mã khôi phục Minh Trí Mobile</h2><p>Tài khoản: <b>${esc(user.username)}</b>. In ngày ${new Date().toLocaleDateString('vi-VN')}.</p>
+        <ol>${shownCodes.map((c) => `<li>${esc(c)}</li>`).join('')}</ol>
+        <p>Mỗi mã dùng được một lần. Cất tờ giấy này ở nơi an toàn.</p></body></html>`);
+      sheet.document.close();
+      sheet.focus();
+      sheet.print();
+    }
+
+    function hideCodes() {
+      shownCodes = [];
+      $('codes').innerHTML = '';
+      $('codesBox').classList.add('hidden');
+    }
+
+    load();
+    loadRequests();
+    loadRecovery();
+  </script>
+</body>
+</html>

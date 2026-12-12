@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hồ sơ trả góp - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack">
+    <!-- US2.3: Sale theo dõi hồ sơ và cập nhật kết quả thẩm định do tổ chức tín dụng (TCTD) báo về -->
+    <section class="panel">
+      <h2>Hồ sơ trả góp</h2>
+      <p class="muted small">Cửa hàng không tự duyệt vay: Sale chỉ ghi lại kết quả do TCTD thông báo.
+        Khi hồ sơ được duyệt, hệ thống giữ máy trong kho và nhắn khách đến cửa hàng (BR03).</p>
+      <div class="table-wrap"><table id="list"></table></div>
+    </section>
+
+    <!-- FR21: Chủ cửa hàng cập nhật lãi suất, phí mà không cần sửa code -->
+    <section class="panel hidden" id="ratePanel">
+      <h2>Bảng lãi suất và phí</h2>
+      <p class="muted small">Công ty tài chính: lãi suất phẳng %/tháng và phí thu hộ mỗi kỳ. Thẻ tín dụng: phí chuyển đổi % trên giá máy. Số liệu mẫu chỉ để minh họa.</p>
+      <div class="table-wrap"><table id="rates"></table></div>
+    </section>
+  </main>
+
+  <script src="../js/common.js"></script>
+  <script src="../js/admin.js"></script>
+  <script>
+    const STATUS = { PENDING: ['Chờ thẩm định', 'warn'], APPROVED: ['TCTD đã duyệt', 'ok'], NEED_MORE: ['Yêu cầu bổ sung', 'warn'], REJECTED: ['TCTD từ chối', 'bad'] };
+    const CREDITOR = { HOMECREDIT: 'Home Credit', FECREDIT: 'FE Credit', HDSAISON: 'HD Saison' };
+
+    async function load() {
+      if (document.activeElement && $('list').contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;   // đang chọn thì không vẽ lại
+      const rows = await api('/admin/installments');
+      $('list').innerHTML = rows.length === 0
+        ? '<tr><td class="muted">Chưa có hồ sơ nào.</td></tr>'
+        : '<tr><th>Hồ sơ</th><th>Khách hàng</th><th>Gói trả góp</th><th class="num">Khoản vay</th><th>Trạng thái</th><th>Cập nhật kết quả</th></tr>' +
+          rows.map((r) => {
+            const [label, kind] = STATUS[r.status];
+            let action = r.order_code ? `Đơn ${r.order_code}` : '';
+            if (r.status !== 'APPROVED') {
+              // FR31: chuyển nhanh sang TCTD khác khi bị từ chối
+              const others = Object.keys(CREDITOR).filter((c) => c !== r.creditor_code)
+                .map((c) => `<option value="${c}">Chuyển sang ${CREDITOR[c]}</option>`).join('');
+              action = `<div class="row" style="gap:6px">
+                  <button class="btn small" onclick="setStatus(${r.id}, 'APPROVED')">Đã duyệt</button>
+                  <button class="btn small outline" onclick="setStatus(${r.id}, 'NEED_MORE')">Cần bổ sung</button>
+                  <button class="btn small danger" onclick="setStatus(${r.id}, 'REJECTED')">Từ chối</button>
+                  <select style="width:auto; min-height:36px" onchange="switchTo(${r.id}, this)"><option value="">Chuyển TCTD khác</option>${others}</select>
+                </div>`;
+            }
+            return `
+              <tr>
+                <td>#${r.id}<br><span class="small muted">${time(r.created_at)}</span></td>
+                <td>${esc(r.customer_name)}<br><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a><br>
+                    <span class="small muted">CCCD ${esc(r.cccd_masked)}, gọi ${esc(r.call_time)}</span></td>
+                <td><b>${CREDITOR[r.creditor_code]}</b><br><span class="small muted">${esc(r.sku)}<br>Trả trước ${r.down_pct}%, ${r.term} tháng</span></td>
+                <td class="num">${money(r.loan_amount)}</td>
+                <td><span class="tag ${kind}">${label}</span></td>
+                <td>${action}</td>
+              </tr>`;
+          }).join('');
+
+      if (user.role === 'ADMIN') loadRates();
+    }
+
+    const setStatus = (id, status) => act(() => api('/installments/applications/' + id, 'PATCH', { status }));
+    function switchTo(id, select) {
+      const code = select.value;
+      select.blur();          // bỏ chọn ô này, nếu không load() sẽ tưởng nhân viên còn đang chọn và không vẽ lại danh sách
+      if (code) act(() => api('/installments/applications/' + id, 'PATCH', { creditor_switch_to: code }));
+    }
+
+    async function loadRates() {
+      if (document.activeElement && $('rates').contains(document.activeElement)) return;     // đang sửa thì không vẽ lại
+      const rates = await api('/admin/creditor-rates');
+      $('ratePanel').classList.remove('hidden');
+      $('rates').innerHTML = '<tr><th>Loại</th><th>Tổ chức</th><th>Kỳ hạn</th><th>Lãi suất / phí chuyển đổi (%)</th><th>Phí thu hộ (đ/kỳ)</th><th></th></tr>' +
+        rates.map((r) => `
+          <tr>
+            <td>${r.type === 'FINANCE' ? 'Công ty tài chính' : 'Thẻ tín dụng'}</td><td>${esc(r.name)}</td><td>${r.term} tháng</td>
+            <td><input type="number" step="0.01" min="0" max="10" value="${r.rate}" id="rate${r.id}" style="max-width:120px; min-height:36px"></td>
+            <td><input type="number" step="1000" min="0" value="${r.fee}" id="fee${r.id}" style="max-width:140px; min-height:36px"></td>
+            <td><button class="btn small outline" onclick="saveRate(${r.id})">Lưu</button></td>
+          </tr>`).join('');
+    }
+    function saveRate(id) {
+      const body = { rate: Number($('rate' + id).value), fee: Number($('fee' + id).value) };
+      document.activeElement.blur();
+      act(() => api('/admin/creditor-rates/' + id, 'PUT', body));
+    }
+
+    load();
+    setInterval(load, 5000);
+  </script>
+</body>
+</html>

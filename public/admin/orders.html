@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đơn hàng - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack">
+    <!-- Hàng đợi đơn của Sale: nhận xử lý đơn, gọi xác nhận trong SLA (US5.1) -->
+    <section class="panel">
+      <div class="row spread">
+        <h2 style="margin:0">Cần gọi xác nhận</h2>
+        <span class="small muted" id="slaNote"></span>
+      </div>
+      <div class="table-wrap" style="margin-top:12px"><table id="queue"></table></div>
+    </section>
+
+    <section class="panel">
+      <h2>Tất cả đơn hàng</h2>
+      <div class="table-wrap"><table id="all"></table></div>
+    </section>
+  </main>
+
+  <script src="../js/common.js"></script>
+  <script src="../js/admin.js"></script>
+  <script>
+    let data = { orders: [], sla_minutes: 5 };
+    let loadedAt = Date.now();
+    const CAN_CANCEL = ['MOI_TAO', 'CHO_THANH_TOAN', 'THANH_TOAN_LECH', 'DA_COC', 'DA_THANH_TOAN', 'DA_XAC_NHAN'];
+
+    async function load() {
+      data = await api('/admin/orders');
+      loadedAt = Date.now();
+      $('slaNote').textContent = `Cam kết gọi khách trong ${data.sla_minutes} phút kể từ khi có thông báo`;
+      drawQueue();
+      drawAll();
+    }
+
+    function drawQueue() {
+      const elapsed = (Date.now() - loadedAt) / 1000;
+      const queue = data.orders.filter((o) => o.waiting_seconds !== null)
+        .sort((a, b) => b.waiting_seconds - a.waiting_seconds);         // đơn chờ lâu nhất nằm trên cùng
+
+      // FR66: chỉ một Sale nhận được đơn; FR67: đồng hồ đo thời gian chờ, quá SLA thì tô đỏ
+      $('queue').innerHTML = queue.length === 0
+        ? '<tr><td class="muted">Không có đơn nào đang chờ gọi xác nhận.</td></tr>'
+        : '<tr><th>Mã đơn</th><th>Khách hàng</th><th>Sản phẩm</th><th>Thanh toán</th><th>Đã chờ</th><th>Xử lý</th></tr>' +
+          queue.map((o) => {
+            const waited = o.waiting_seconds + elapsed;
+            const late = waited > data.sla_minutes * 60;
+            let action = `<button class="btn small" onclick="claim(${o.id})">Nhận xử lý đơn</button>`;
+            if (o.claimed_by === user.username) action = `<button class="btn small" onclick="called(${o.id})">Đã gọi xác nhận</button>`;
+            else if (o.claimed_by) action = `<span class="small muted">${esc(o.claimed_by)} đang xử lý</span>`;
+            return `
+              <tr class="${late ? 'late' : ''}" id="${o.code}">
+                <td><b>${o.code}</b><br><span class="small muted">${DELIVERY[o.delivery_type]}</span></td>
+                <td>${esc(o.customer_name)}<br><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></td>
+                <td>${o.items.map((i) => esc(i.product_name)).join('<br>')}</td>
+                <td>${statusTag(o.status)}<br><span class="small">${money(o.paid)} / ${money(o.total)}</span></td>
+                <td><span class="clock ${late ? 'late' : ''}" style="font-size:20px">${clock(waited)}</span></td>
+                <td>${action}</td>
+              </tr>`;
+          }).join('');
+    }
+
+    // Việc tiếp theo của từng đơn, để Sale biết đơn đang chờ ai
+    function nextStep(o) {
+      switch (o.status) {
+        case 'MOI_TAO':
+        case 'CHO_THANH_TOAN': return 'Chờ khách chuyển khoản';
+        case 'THANH_TOAN_LECH': return 'Chờ Thu ngân kiểm tra số tiền';
+        case 'DA_COC':
+        case 'DA_THANH_TOAN': return o.claimed_by ? `Chờ ${esc(o.claimed_by)} gọi xác nhận` : 'Chờ Sale nhận xử lý đơn';
+        case 'DA_XAC_NHAN': return o.delivery_type === 'PICKUP' ? 'Chờ khách đến quầy, Thu ngân hoàn tất' : 'Chờ Kho đóng gói, bàn giao vận chuyển';
+        case 'DANG_GIAO': return 'Chờ Kho xác nhận giao thành công';
+        default: return '';
+      }
+    }
+
+    function drawAll() {
+      $('all').innerHTML = '<tr><th>Mã đơn</th><th>Khách hàng</th><th>Nhận hàng</th><th>Trạng thái</th>' +
+        '<th class="num">Tổng tiền</th><th class="num">Đã thu</th><th>Sale</th><th class="num">Phản hồi</th><th></th></tr>' +
+        data.orders.map((o) => `
+          <tr>
+            <td><b>${o.code}</b><br><span class="small muted">${time(o.created_at)}</span></td>
+            <td>${esc(o.customer_name)}<br><span class="small muted">${esc(o.phone)}</span></td>
+            <td>${DELIVERY[o.delivery_type]}</td>
+            <td>${statusTag(o.status)}<br><span class="small muted">${nextStep(o)}</span></td>
+            <td class="num">${money(o.total)}</td>
+            <td class="num">${money(o.paid)}</td>
+            <td>${esc(o.claimed_by || '')}</td>
+            <td class="num">${o.sla_seconds === null ? '' : clock(o.sla_seconds)}</td>
+            <td>${CAN_CANCEL.includes(o.status) ? `<button class="btn small danger" onclick="cancelOrder(${o.id}, '${o.code}')">Hủy đơn</button>` : ''}</td>
+          </tr>`).join('');
+    }
+
+    const claim = (id) => act(() => api(`/orders/${id}/claim`, 'POST'));
+    const called = (id) => act(async () => {
+      const r = await api(`/orders/${id}/called`, 'POST');
+      const o = data.orders.find((x) => x.id === id);
+      const next = o && o.delivery_type === 'PICKUP' ? 'Thu ngân hoàn tất khi khách đến quầy' : 'Kho đóng gói và bàn giao vận chuyển';
+      alert(`Đã ghi nhận. Thời gian phản hồi: ${clock(r.sla_seconds)} (${r.within_sla ? 'đạt' : 'quá'} SLA).\nBước tiếp theo: ${next}.`);
+    });
+    function cancelOrder(id, code) {
+      const reason = prompt(`Lý do hủy đơn ${code}:`);
+      if (reason) act(() => api(`/admin/orders/${id}/cancel`, 'POST', { reason }));
+    }
+
+    load();
+    setInterval(load, 5000);     // lấy đơn mới mỗi 5 giây
+    setInterval(drawQueue, 1000);  // đồng hồ chờ chạy từng giây
+  </script>
+</body>
+</html>
