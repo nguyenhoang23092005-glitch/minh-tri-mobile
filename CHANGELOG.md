@@ -2,6 +2,17 @@
 
 Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứng với Increment của một Sprint.
 
+## v1.8.0 – Sửa phiên bản, tìm máy ở Thu ngân, bộ lọc và footer
+
+- **Trang Sản phẩm (quản trị):** mỗi phiên bản có nút **Sửa** cạnh nút Xóa. Chủ cửa hàng sửa được dung lượng, màu, tình trạng, % pin, giá bán, giá nhập, tồn kho; mã SKU không đổi được. Đơn đã đặt giữ nguyên giá đã chốt. Tồn kho không sửa xuống dưới số máy đang giữ cho đơn chưa hoàn tất. Nhật ký ghi `VARIANT_UPDATE` kèm đúng phần đã đổi. API mới: `PUT /admin/products/:id/variants/:sku`.
+- **Trang Thu ngân, "Bán trực tiếp tại quầy":** thay ô chọn bằng ô tìm kiếm kèm danh sách máy còn hàng. Gõ vài chữ của tên máy, màu, dung lượng hoặc mã SKU (không cần dấu, không cần đúng thứ tự); Enter chọn máy đầu tiên. Phải chọn máy mới tạo được hóa đơn.
+- **Trang chủ:** bộ lọc Khoảng giá thêm "Trên 30 triệu"; Tình trạng máy luôn có "Mới Fullbox" và "Likenew" (mọi mức Likenew), kèm từng mức đang có trong cửa hàng. API `/products?condition=Likenew` trả mọi máy Likenew.
+- **Footer** nằm sát đáy màn hình ở các trang ít nội dung (giỏ hàng trống, tra cứu đơn...).
+
+- **Sửa lỗi phiên đăng nhập:** đổi mật khẩu hai lần trong cùng một giây thì token cấp giữa hai lần đổi vẫn dùng được. Nay mỗi lần đổi luôn tạo mốc mới (`password_stamp()` trong `services/login_security.php`). Lỗi này từng làm phép kiểm DN10 lúc đạt lúc không trên GitHub Actions.
+
+Kiểm thử: `tests/test_ac.php` thêm SP14–SP16 và DN21 (tổng 175).
+
 ## v1.7.3 – Theo dõi tiến độ nhóm trên GitHub
 
 - Mẫu Issue "User Story" và "Báo lỗi" (`.github/ISSUE_TEMPLATE/`); mẫu PR có dòng `Closes #` để Issue tự đóng khi gộp.

@@ -86,7 +86,7 @@ route('POST', '/customers/me/password', function ($req) {
     }
     $password = customer_password_input($req['body'], 'new_password');
     // Ghi thời điểm đổi để các máy khác đang đăng nhập bị đăng xuất; máy đang dùng nhận token mới (v1.7.0)
-    $customer['password_changed_at'] = now();
+    $customer['password_changed_at'] = password_stamp('customer_account', $customer['id']);
     db_run('UPDATE customer_account SET password_hash = ?, password_changed_at = ? WHERE id = ?',
         [password_hash($password, PASSWORD_BCRYPT), $customer['password_changed_at'], $customer['id']]);
     return ['ok' => true, 'token' => customer_token($customer)];

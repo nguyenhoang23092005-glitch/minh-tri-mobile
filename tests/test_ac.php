@@ -696,6 +696,40 @@ function main($config) {
     $need = ['PRODUCT_CREATE', 'VARIANT_CREATE', 'VARIANT_DELETE', 'PRODUCT_DELETE', 'PRODUCT_DISCONTINUE', 'PRODUCT_RESUME'];
     check('SP12     Nhật ký ghi thêm, xóa, ngừng kinh doanh và kinh doanh lại sản phẩm', array_diff($need, $actions) === []);
 
+    // Sửa phiên bản (v1.8.0). PX9P-256-DEN đang có 1 đơn giữ hàng với giá chốt 21.500.000đ; PX9P-128-TRANG đang được giữ cho hóa đơn tại quầy.
+    $edit = ['storage' => '256GB', 'color' => 'Đen Nhám', 'color_hex' => '#111111', 'condition' => 'Mới Fullbox',
+             'price' => 31000000, 'cost_price' => 28000000, 'stock' => 5];
+    $r1 = $productApi('PUT', "/admin/products/$pid/variants/PX9P-256-DEN", $edit, $mkt);
+    $r2 = $productApi('PUT', "/admin/products/$pid/variants/PX9P-256-DEN", array_merge($edit, ['price' => 0]), $admin);
+    $r3 = $productApi('PUT', "/admin/products/$pid/variants/KHONG-CO", $edit, $admin);
+    $r = $productApi('PUT', "/admin/products/$pid/variants/PX9P-256-DEN", array_merge($edit, ['sku' => 'PX9P-DOI-MA']), $admin);
+    $after = find(find(get('/admin/products', $admin)['data'], 'id', $pid)['variants'], 'sku', 'PX9P-256-DEN');
+    $oldOrder = get("/orders/{$sold['order_id']}/public")['data'];
+    check('SP14     Chỉ Chủ cửa hàng sửa được phiên bản (Marketing -> 403); giá sai -> 400, sai mã -> 404; mã SKU giữ nguyên; đơn cũ giữ giá đã chốt',
+        $r1['status'] === 403 && $r2['status'] === 400 && $r3['status'] === 404 && $r['status'] === 200 && $r['data']['sku'] === 'PX9P-256-DEN'
+        && $after['price'] === 31000000 && $after['cost_price'] === 28000000 && $after['stock'] === 5 && $after['atp'] === 4 && $after['color'] === 'Đen Nhám'
+        && variant_of($pid, 'PX9P-256-DEN')['price'] === 31000000 && get("/products/$pid/variants/PX9P-DOI-MA")['status'] === 404
+        && $oldOrder['total'] === 21500000);
+    $trang = ['storage' => '128GB', 'color' => 'Trắng', 'color_hex' => '#eeeeee', 'condition' => 'Likenew 99%', 'price' => 15000000, 'cost_price' => 13000000];
+    $r1 = $productApi('PUT', "/admin/products/$pid/variants/PX9P-128-TRANG", array_merge($trang, ['battery' => 95, 'stock' => 0]), $admin);
+    $r2 = $productApi('PUT', "/admin/products/$pid/variants/PX9P-128-TRANG", array_merge($trang, ['stock' => 1]), $admin);          // Likenew thiếu % pin
+    $r3 = $productApi('PUT', "/admin/products/$pid/variants/PX9P-128-TRANG", array_merge($trang, ['battery' => 95, 'stock' => 1]), $admin);      // không đổi gì
+    $log = find(get('/admin/audit-logs', $admin)['data'], 'action', 'VARIANT_UPDATE');
+    check('SP15     Tồn kho không sửa xuống dưới số máy đang giữ cho đơn (409); Likenew thiếu % pin -> 400; nhật ký ghi đúng phần đã đổi',
+        $r1['status'] === 409 && $r2['status'] === 400 && $r3['status'] === 200 && $r3['data']['changed'] === 0
+        && $log && strpos($log['detail'], 'giá bán 21.500.000đ -> 31.000.000đ') !== false && strpos($log['detail'], 'tồn kho 2 -> 5') !== false
+        && strpos($log['detail'], 'dung lượng') === false);
+
+    // Bộ lọc trang chủ (v1.8.0): "Trên 30 triệu" gửi price_min=30000001; "Likenew" lấy mọi mức Likenew
+    $over = get('/products?price_min=30000001')['data'];
+    $likenew = get('/products?condition=Likenew')['data'];
+    $conditions = [];
+    foreach ($likenew as $p) foreach ($p['variants'] as $v) $conditions[] = $v['condition'];
+    check('SP16     Lọc "Trên 30 triệu" chỉ trả máy giá hơn 30 triệu (máy đúng 30 triệu không vào); lọc "Likenew" chỉ trả máy Likenew',
+        count($over) === 1 && count($over[0]['variants']) === 1 && $over[0]['variants'][0]['sku'] === 'PX9P-256-DEN'
+        && count($conditions) === 3 && count(array_filter($conditions, fn($c) => strpos($c, 'Likenew') === 0)) === 3
+        && count(get('/products?condition=' . rawurlencode('Mới Fullbox'))['data']) >= 6);
+
     // Hồ sơ trả góp mã hóa CCCD bằng khóa khác (chép CSDL từ máy lên host có AES_KEY mới) không làm lỗi trang Hồ sơ trả góp
     $pdo = new PDO("mysql:host={$config['DB_HOST']};port={$config['DB_PORT']};dbname=" . TEST_DB . ';charset=utf8mb4', $config['DB_USER'], $config['DB_PASS']);
     $iv = random_bytes(16);
@@ -925,6 +959,14 @@ function main($config) {
     check('DN10     Khách tự đổi mật khẩu: nhận token mới dùng được, máy khác đang đăng nhập bị đăng xuất',
         $r['status'] === 200 && customer_call('GET', '/customers/me', null, $r['data']['token'])['status'] === 200
         && customer_call('GET', '/customers/me', null, $t2)['status'] === 401);
+
+    // Hai lần đổi mật khẩu trong cùng một giây (v1.8.0): chờ sang đầu giây mới rồi đổi liền hai lần
+    usleep((int) ((1 - fmod(microtime(true), 1)) * 1000000) + 20000);
+    $first = customer_call('POST', '/customers/me/password', ['old_password' => 'khachmoi4', 'new_password' => 'khachmoi5'], $r['data']['token']);
+    $second = customer_call('POST', '/customers/me/password', ['old_password' => 'khachmoi5', 'new_password' => 'khachmoi4'], $first['data']['token']);
+    check('DN21     Đổi mật khẩu hai lần liền trong cùng một giây: token cấp sau lần đổi đầu vẫn hết hiệu lực sau lần đổi thứ hai',
+        $first['status'] === 200 && $second['status'] === 200 && customer_call('GET', '/customers/me', null, $first['data']['token'])['status'] === 401
+        && customer_call('GET', '/customers/me', null, $second['data']['token'])['status'] === 200);
 
     // Nhân viên quên mật khẩu: Chủ cửa hàng duyệt
     $sale2Old = login('sale2', '123456');

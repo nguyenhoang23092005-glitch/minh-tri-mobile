@@ -96,7 +96,7 @@ route('POST', '/customers/password/reset', function ($req) {
         }
         throw $invalid;
     }
-    $row['password_changed_at'] = now();
+    $row['password_changed_at'] = password_stamp('customer_account', $row['id']);
     db_run('UPDATE customer_account SET password_hash = ?, password_changed_at = ?, reset_otp_hash = NULL,
             reset_otp_expires_at = NULL, reset_otp_tries = 0 WHERE id = ?',
         [password_hash($password, PASSWORD_BCRYPT), $row['password_changed_at'], $row['id']]);
@@ -162,7 +162,7 @@ route('POST', '/admin/password-requests/:id/approve', function ($req) {
     $expires = add_minutes(RESET_HOURS * 60);
     db_transaction(function () use ($staff, $request, $admin, $temp, $expires) {
         db_run('UPDATE staff_user SET password_hash = ?, must_change_password = 1, temp_expires_at = ?, password_changed_at = ? WHERE id = ?',
-            [password_hash($temp, PASSWORD_BCRYPT), $expires, now(), $staff['id']]);
+            [password_hash($temp, PASSWORD_BCRYPT), $expires, password_stamp('staff_user', $staff['id']), $staff['id']]);
         db_run("UPDATE password_reset_request SET status = 'APPROVED', decided_at = ?, decided_by = ? WHERE id = ?",
             [now(), $admin['username'], $request['id']]);
         audit($admin['username'], 'RESET_APPROVE', $staff['username'], 'Duyệt yêu cầu, cấp mật khẩu tạm hiệu lực ' . RESET_HOURS . ' giờ');
@@ -195,7 +195,7 @@ route('POST', '/auth/change-password', function ($req) {
     if (password_verify($password, $row['password_hash'])) {
         throw new AppError(400, 'VALIDATION_ERROR', 'Mật khẩu mới phải khác mật khẩu hiện tại');
     }
-    $row['password_changed_at'] = now();
+    $row['password_changed_at'] = password_stamp('staff_user', $row['id']);
     db_run('UPDATE staff_user SET password_hash = ?, must_change_password = 0, temp_expires_at = NULL, password_changed_at = ? WHERE id = ?',
         [password_hash($password, PASSWORD_BCRYPT), $row['password_changed_at'], $row['id']]);
     clear_login_failures($user['username']);
@@ -259,7 +259,7 @@ route('POST', '/auth/recover', function ($req) {
         record_login_failure($lockKey);
         throw new AppError(401, 'UNAUTHENTICATED', 'Tên đăng nhập hoặc mã khôi phục không đúng');
     }
-    $staff['password_changed_at'] = now();
+    $staff['password_changed_at'] = password_stamp('staff_user', $staff['id']);
     db_transaction(function () use ($staff, $match, $password) {
         db_run('UPDATE recovery_code SET used_at = ? WHERE id = ?', [now(), $match['id']]);
         db_run('UPDATE staff_user SET password_hash = ?, must_change_password = 0, temp_expires_at = NULL, password_changed_at = ? WHERE id = ?',

@@ -101,10 +101,11 @@ Trang "Sản phẩm" của Chủ cửa hàng (`admin`) có thêm:
 
 - Nút **Thêm sản phẩm**: nhập hãng, dòng máy, mô tả, thông số, link ảnh và một hoặc nhiều phiên bản (mã SKU, dung lượng, màu, tình trạng, % pin với máy Likenew, giá bán, giá nhập, tồn kho ban đầu). Mã SKU phải trùng mã trên POS; giá bán và tồn kho nhập lúc này là số ban đầu, sau đó POS tự cập nhật qua Webhook.
 - **Thêm phiên bản** cho sản phẩm đã có (ví dụ thêm màu mới), và nút **Xóa** ở phiên bản chưa từng bán.
+- Nút **Sửa** ở từng phiên bản (từ v1.8.0): sửa dung lượng, màu, tình trạng, % pin, giá bán, giá nhập, tồn kho. Mã SKU không đổi được; đơn đã đặt giữ giá đã chốt; tồn kho không sửa xuống dưới số máy đang giữ cho đơn.
 - **Xóa sản phẩm**: chỉ hiện với sản phẩm chưa từng có đơn hàng, giữ hàng, yêu cầu tìm hàng hay hồ sơ trả góp (ví dụ thêm nhầm).
 - **Ngừng kinh doanh**: dùng cho máy cũ đã ngừng sản xuất. Sản phẩm bị gỡ khỏi Website, khách không đặt mua, không gửi yêu cầu tìm hàng hay hồ sơ trả góp mới được; đơn và hồ sơ đã có vẫn xử lý và tra cứu bình thường, Thu ngân vẫn bán được máy còn tồn tại quầy. Nút **Kinh doanh lại** mở bán trở lại.
 
-Phân quyền: chỉ Chủ cửa hàng thêm, xóa, ngừng kinh doanh (vì phải nhập giá nhập, dữ liệu chỉ Chủ cửa hàng được xem theo BR06). Marketing vẫn sửa nội dung và ẩn/hiện như trước, nhưng không mở bán lại được sản phẩm đã ngừng kinh doanh. Sale, Kho, Thu ngân chỉ xem. Mọi thao tác được ghi nhật ký (`PRODUCT_CREATE`, `VARIANT_CREATE`, `VARIANT_DELETE`, `PRODUCT_DELETE`, `PRODUCT_DISCONTINUE`, `PRODUCT_RESUME`).
+Phân quyền: chỉ Chủ cửa hàng thêm, xóa, ngừng kinh doanh (vì phải nhập giá nhập, dữ liệu chỉ Chủ cửa hàng được xem theo BR06). Marketing vẫn sửa nội dung và ẩn/hiện như trước, nhưng không mở bán lại được sản phẩm đã ngừng kinh doanh. Sale, Kho, Thu ngân chỉ xem. Mọi thao tác được ghi nhật ký (`PRODUCT_CREATE`, `VARIANT_CREATE`, `VARIANT_UPDATE`, `VARIANT_DELETE`, `PRODUCT_DELETE`, `PRODUCT_DISCONTINUE`, `PRODUCT_RESUME`).
 
 ### Ảnh tải lên, thông số chia nhóm, cam kết (bổ sung ở v1.4.0)
 
@@ -225,7 +226,7 @@ tests/
 | 6 | `epic6_phan_quyen/us6_1_phan_quyen.php` | US6.1 | `POST /auth/login`, `GET /admin/products`, `GET /admin/reports/profit`, `GET /admin/audit-logs` |
 | - | `bo_sung/tai_khoan_khach.php` | bổ sung v1.1.0 | `POST /customers/register`, `POST /customers/login`, `GET /customers/me`, `GET /customers/me/orders`, `POST /customers/me/orders/:code/cancel` |
 | - | `bo_sung/quan_ly_nhan_vien.php` | bổ sung v1.2.0 | `GET /admin/staff`, `POST /admin/staff`, `PATCH /admin/staff/:id` |
-| - | `bo_sung/quan_ly_san_pham.php` | bổ sung v1.3.0 | `POST /admin/products`, `POST /admin/products/:id/variants`, `DELETE /admin/products/:id/variants/:sku`, `DELETE /admin/products/:id`, `PATCH /admin/products/:id/status` |
+| - | `bo_sung/quan_ly_san_pham.php` | bổ sung v1.3.0 | `POST /admin/products`, `POST /admin/products/:id/variants`, `PUT /admin/products/:id/variants/:sku` (v1.8.0), `DELETE /admin/products/:id/variants/:sku`, `DELETE /admin/products/:id`, `PATCH /admin/products/:id/status` |
 | - | `bo_sung/dang_nhap.php` | bổ sung v1.7.0 | `POST /auth/login-any`, `POST /customers/password/otp`, `POST /customers/password/reset`, `POST /auth/forgot`, `GET /admin/password-requests`, `POST /admin/password-requests/:id/approve`, `POST /admin/password-requests/:id/reject`, `POST /auth/change-password`, `GET/POST /admin/recovery-codes`, `POST /auth/recover` |
 | - | `simulator.php` | công cụ demo | `POST /sim/pos`, `POST /sim/bank` |
 
@@ -291,7 +292,7 @@ Kiểm thử và deploy tự động ở `.github/workflows/kiem-thu-va-deploy.y
 
 | Khi nào | GitHub làm gì |
 |---|---|
-| Có Pull Request vào `main` | Kiểm tra cú pháp PHP, chạy 170 phép kiểm trên MySQL 8 tạm; PR hiện dấu xanh hoặc đỏ |
+| Có Pull Request vào `main` | Kiểm tra cú pháp PHP, chạy các phép kiểm của `tests/test_ac.php` trên MySQL 8 tạm; PR hiện dấu xanh hoặc đỏ |
 | Code vào `main` (gộp PR) | Chạy lại kiểm thử; đạt thì tải các tệp đã đổi lên `/htdocs` của InfinityFree qua FTP |
 | Bấm "Run workflow" ở thẻ Actions | Kiểm thử và deploy lại bằng tay |
 

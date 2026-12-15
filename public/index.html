@@ -22,10 +22,11 @@
           <option value="0-10000000">Dưới 10 triệu</option>
           <option value="10000000-20000000">10 đến 20 triệu</option>
           <option value="20000000-30000000">20 đến 30 triệu</option>
+          <option value="30000001-">Trên 30 triệu</option>
         </select>
       </div>
       <div class="field"><label for="storage">Dung lượng</label><select id="storage"><option value="">Mọi dung lượng</option></select></div>
-      <div class="field"><label for="condition">Tình trạng máy</label><select id="condition"><option value="">Mới và Likenew</option></select></div>
+      <div class="field"><label for="condition">Tình trạng máy</label><select id="condition"><option value="">Mới và Likenew</option><option>Mới Fullbox</option><option>Likenew</option></select></div>
       <button type="reset" class="btn outline">Bỏ lọc</button>
     </form>
 
@@ -66,7 +67,8 @@
       const add = (id, values) => values.sort().forEach((v) => $(id).insertAdjacentHTML('beforeend', `<option>${esc(v)}</option>`));
       add('brand', [...new Set(products.map((p) => p.brand))]);
       add('storage', [...new Set(variants.map((v) => v.storage))]);
-      add('condition', [...new Set(variants.map((v) => v.condition))]);
+      // "Mới Fullbox" và "Likenew" (mọi mức) luôn có sẵn; thêm từng mức Likenew đang có trong cửa hàng (99%, 98%...)
+      add('condition', [...new Set(variants.map((v) => v.condition))].filter((c) => c !== 'Mới Fullbox' && c !== 'Likenew'));
     }
 
     async function load() {

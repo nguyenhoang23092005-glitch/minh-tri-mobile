@@ -74,25 +74,28 @@
     const canEdit = isAdmin || user.role === 'MARKETING';      // FR82: Marketing quản trị nội dung, không sửa giá/tồn kho
     const CONDITIONS = ['Mới Fullbox', 'Likenew 99%', 'Likenew 98%', 'Likenew 97%'];
     $('roleNote').textContent = isAdmin
-      ? 'Chủ cửa hàng xem được giá nhập, lợi nhuận gộp và thêm, xóa sản phẩm.'
+      ? 'Chủ cửa hàng xem được giá nhập, lợi nhuận gộp và thêm, sửa, xóa sản phẩm.'
       : 'Giá bán và tồn kho được đồng bộ từ POS nên chỉ đọc.';
     if (isAdmin) $('openNew').classList.remove('hidden');
 
-    // ---------------- Một khối nhập phiên bản (dùng cho cả "Thêm sản phẩm" và "Thêm phiên bản") ----------------
-    function variantFields(removable) {
+    // ---------------- Một khối nhập phiên bản (dùng cho "Thêm sản phẩm", "Thêm phiên bản" và "Sửa") ----------------
+    // Có v (phiên bản đang sửa) thì điền sẵn giá trị hiện tại và khóa ô Mã SKU.
+    function variantFields(removable, v) {
+      const val = (name, fallback = '') => esc(v && v[name] !== null && v[name] !== undefined ? v[name] : fallback);
+      const likenew = v && v.condition !== 'Mới Fullbox';
       return `
         <div class="vgrid">
-          <div class="field"><label>Mã SKU</label><input type="text" name="sku" required maxlength="40" placeholder="IP16P-256-DEN"></div>
-          <div class="field"><label>Dung lượng</label><input type="text" name="storage" required maxlength="20" placeholder="256GB"></div>
+          <div class="field"><label>Mã SKU</label><input type="text" name="sku" required maxlength="40" placeholder="IP16P-256-DEN" value="${val('sku')}" ${v ? 'readonly' : ''}></div>
+          <div class="field"><label>Dung lượng</label><input type="text" name="storage" required maxlength="20" placeholder="256GB" value="${val('storage')}"></div>
           <div class="field"><label>Màu</label>
-            <div class="color-pair"><input type="text" name="color" required maxlength="50" placeholder="Titan Đen">
-              <input type="color" name="color_hex" value="#3a3a3c" title="Màu dùng cho hình minh họa"></div></div>
+            <div class="color-pair"><input type="text" name="color" required maxlength="50" placeholder="Titan Đen" value="${val('color')}">
+              <input type="color" name="color_hex" value="${val('color_hex', '#3a3a3c')}" title="Màu dùng cho hình minh họa"></div></div>
           <div class="field"><label>Tình trạng</label>
-            <select name="condition" onchange="toggleBattery(this)">${CONDITIONS.map((c) => `<option>${c}</option>`).join('')}</select></div>
-          <div class="field"><label>% pin (máy Likenew)</label><input type="number" name="battery" min="50" max="100" disabled placeholder="Chỉ máy Likenew"></div>
-          <div class="field"><label>Giá bán (đ)</label><input type="number" name="price" required min="1" step="1"></div>
-          <div class="field"><label>Giá nhập (đ)</label><input type="number" name="cost_price" required min="1" step="1"></div>
-          <div class="field"><label>Tồn kho ban đầu</label><input type="number" name="stock" required min="0" step="1" value="0"></div>
+            <select name="condition" onchange="toggleBattery(this)">${CONDITIONS.map((c) => `<option${v && v.condition === c ? ' selected' : ''}>${c}</option>`).join('')}</select></div>
+          <div class="field"><label>% pin (máy Likenew)</label><input type="number" name="battery" min="50" max="100" placeholder="Chỉ máy Likenew" value="${val('battery')}" ${likenew ? 'required' : 'disabled'}></div>
+          <div class="field"><label>Giá bán (đ)</label><input type="number" name="price" required min="1" step="1" value="${val('price')}"></div>
+          <div class="field"><label>Giá nhập (đ)</label><input type="number" name="cost_price" required min="1" step="1" value="${val('cost_price')}"></div>
+          <div class="field"><label>${v ? 'Tồn kho' : 'Tồn kho ban đầu'}</label><input type="number" name="stock" required min="0" step="1" value="${val('stock', 0)}"></div>
         </div>
         ${removable ? '<button type="button" class="btn small danger" onclick="removeVariantCard(this)">Bỏ phiên bản này</button>' : ''}`;
     }
@@ -304,11 +307,13 @@
     }
 
     let NAMES = {};          // id sản phẩm -> "Hãng Dòng máy", dùng trong câu hỏi xác nhận
+    let VARIANTS = {};       // mã SKU -> phiên bản, để điền sẵn vào ô khi bấm "Sửa"
 
     async function load() {
       if (canEdit && !DEFAULTS.commitments) DEFAULTS = await api('/admin/product-defaults');
       const products = await api('/admin/products');
       NAMES = Object.fromEntries(products.map((p) => [p.id, `${p.brand} ${p.model}`]));
+      VARIANTS = Object.fromEntries(products.flatMap((p) => p.variants.map((v) => [v.sku, v])));
       $('brands').innerHTML = [...new Set(products.map((p) => p.brand))].map((b) => `<option value="${esc(b)}">`).join('');
       // Máy chủ chỉ trả cost_price/gross_profit/in_use cho ADMIN nên các cột này tự biến mất với vai trò khác (AC6.1.1)
       $('list').innerHTML = products.map((p) => `
@@ -326,7 +331,8 @@
                   <td class="num">${money(v.price)}</td><td class="num">${v.stock}</td>
                   <td class="num"><span class="tag ${v.atp > 0 ? 'ok' : 'warn'}">${v.atp}</span></td>
                   ${isAdmin ? `<td class="num">${money(v.cost_price)}</td><td class="num">${money(v.gross_profit)}</td>
-                    <td>${!v.in_use && p.variants.length > 1
+                    <td class="row-actions"><button type="button" class="btn small outline" onclick="editVariant(${p.id}, '${esc(v.sku)}', this)">Sửa</button>
+                      ${!v.in_use && p.variants.length > 1
                       ? `<button type="button" class="btn small danger" onclick="removeVariant(${p.id}, '${esc(v.sku)}')">Xóa</button>` : ''}</td>` : ''}</tr>`).join('')}
           </table></div>
           ${isAdmin ? adminTools(p) : ''}
@@ -352,6 +358,50 @@
         load();
       } catch (err) {
         alert(err.message);
+      }
+    }
+
+    // Bấm "Sửa": mở một dòng ngay dưới phiên bản đó, điền sẵn giá trị hiện tại. Bấm lần nữa hoặc "Hủy" để đóng.
+    function editVariant(id, sku, button) {
+      const row = button.closest('tr');
+      const open = row.nextElementSibling;
+      const wasOpen = open && open.classList.contains('edit-row');
+      document.querySelectorAll('.edit-row').forEach((r) => r.remove());          // mỗi lúc chỉ sửa một phiên bản
+      if (wasOpen) return;
+      const edit = document.createElement('tr');
+      edit.className = 'edit-row';
+      edit.innerHTML = `
+        <td colspan="${row.cells.length}">
+          <form class="variant-card" onsubmit="saveVariant(event, ${id}, '${esc(sku)}')">
+            <h4>Sửa phiên bản ${esc(sku)}</h4>
+            <p class="small muted">Mã SKU không đổi được vì phải trùng mã trên POS. Đơn đã đặt giữ nguyên giá đã chốt; giá mới áp dụng cho đơn đặt sau.</p>
+            ${variantFields(false, VARIANTS[sku])}
+            <div class="notice bad hidden" role="alert"></div>
+            <div class="row">
+              <button class="btn small">Lưu thay đổi</button>
+              <button type="button" class="btn small outline" onclick="this.closest('tr').remove()">Hủy</button>
+            </div>
+          </form>
+        </td>`;
+      row.after(edit);
+      edit.querySelector('[name=price]').focus();
+    }
+
+    // Lỗi thì hiện ngay trong khung sửa và giữ nguyên nội dung vừa nhập
+    async function saveVariant(event, id, sku) {
+      event.preventDefault();
+      const form = event.target;
+      const message = form.querySelector('.notice');
+      const button = form.querySelector('button');
+      button.disabled = true;
+      try {
+        const result = await api(`/admin/products/${id}/variants/${encodeURIComponent(sku)}`, 'PUT', readVariant(form));
+        banner(result.changed ? 'ok' : 'info', result.changed ? `Đã lưu thay đổi của phiên bản ${sku} (${NAMES[id]}).` : `Phiên bản ${sku} không có gì thay đổi.`);
+        load();
+      } catch (err) {
+        message.textContent = err.message;
+        message.classList.remove('hidden');
+        button.disabled = false;
       }
     }
 

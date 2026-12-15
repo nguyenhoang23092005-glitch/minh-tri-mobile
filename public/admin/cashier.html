@@ -25,7 +25,12 @@
       <!-- Khách mua trực tiếp, chưa có đơn Online -->
       <form class="panel" id="counterForm">
         <h2>Bán trực tiếp tại quầy</h2>
-        <div class="field"><label for="sku">Máy bán</label><select id="sku"></select></div>
+        <!-- Ô tìm máy (v1.8.0): gõ vài chữ của tên máy, màu, dung lượng hoặc mã SKU rồi chọn trong danh sách -->
+        <div class="field"><label for="skuSearch">Máy bán</label>
+          <input type="search" id="skuSearch" autocomplete="off" placeholder="Tìm theo tên máy, màu, dung lượng hoặc mã SKU" aria-describedby="skuNote">
+          <div class="pick-list" id="skuList" role="radiogroup" aria-label="Máy còn hàng"></div>
+          <div class="small muted" id="skuNote" aria-live="polite"></div>
+        </div>
         <div class="fields">
           <div class="field"><label for="cName">Họ tên khách</label><input type="text" id="cName" required></div>
           <div class="field"><label for="cPhone">Số điện thoại</label><input type="tel" id="cPhone" required></div>
@@ -106,10 +111,18 @@
 
     $('counterForm').addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (!pickedSku) {
+        $('skuNote').textContent = 'Hãy chọn máy bán trong danh sách trước khi tạo hóa đơn.';
+        $('skuNote').className = 'small error-text';
+        $('skuSearch').focus();
+        return;
+      }
       try {
-        const order = await api('/cashier/orders', 'POST', { sku: $('sku').value, customer_name: $('cName').value, phone: $('cPhone').value });
+        const order = await api('/cashier/orders', 'POST', { sku: pickedSku, customer_name: $('cName').value, phone: $('cPhone').value });
         $('cName').value = '';
         $('cPhone').value = '';
+        $('skuSearch').value = '';
+        pickedSku = '';
         loadCounterSkus();          // máy vừa bán được giữ cho hóa đơn này nên có thể đã hết
         openOrder(order.id);
       } catch (err) {
@@ -270,12 +283,53 @@
     }
     const refundDone = (id) => act(() => api(`/cashier/refunds/${id}/done`, 'POST'));
 
-    // Danh sách máy còn hàng cho ô "Bán trực tiếp tại quầy"
+    // ---------------- Ô "Bán trực tiếp tại quầy": tìm và chọn máy còn hàng (v1.8.0) ----------------
+    let counterSkus = [];        // các máy còn hàng: { sku, name, detail, price, text }
+    let pickedSku = '';          // mã SKU đang được chọn
+
+    // Bỏ dấu và viết thường để gõ "hong", "xam" vẫn ra "Hồng", "Xám"
+    const plain = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+
     async function loadCounterSkus() {
       const products = await api('/admin/products');
-      $('sku').innerHTML = products.flatMap((p) => p.variants.filter((v) => v.atp > 0).map((v) =>
-        `<option value="${v.sku}">${esc(p.model)} ${esc(v.storage)} ${esc(v.color)} (${esc(v.condition)}) - ${money(v.price)}</option>`)).join('');
+      counterSkus = products.flatMap((p) => p.variants.filter((v) => v.atp > 0).map((v) => ({
+        sku: v.sku, price: v.price,
+        name: `${p.model} ${v.storage} ${v.color}`,
+        detail: `${v.condition}${v.battery ? ', pin ' + v.battery + '%' : ''}, mã ${v.sku}, còn ${v.atp} máy`,
+        text: plain(`${p.brand} ${p.model} ${v.storage} ${v.color} ${v.condition} ${v.sku}`)
+      })));
+      drawCounterSkus();
     }
+
+    // Mỗi từ gõ vào đều phải có trong tên máy, màu, dung lượng, tình trạng hoặc mã SKU (không cần đúng thứ tự)
+    function matchedSkus() {
+      const words = plain($('skuSearch').value).split(/\s+/).filter(Boolean);
+      return counterSkus.filter((item) => words.every((w) => item.text.includes(w)));
+    }
+
+    function drawCounterSkus() {
+      const found = matchedSkus();
+      if (!found.some((item) => item.sku === pickedSku)) pickedSku = '';          // máy đang chọn không còn trong kết quả
+      $('skuList').innerHTML = found.map((item) => `
+        <label class="pick"><input type="radio" name="sku" value="${esc(item.sku)}" ${item.sku === pickedSku ? 'checked' : ''}>
+          <span class="what"><b>${esc(item.name)}</b><span class="small muted">${esc(item.detail)}</span></span>
+          <span class="price">${money(item.price)}</span></label>`).join('');
+      $('skuNote').className = 'small muted';
+      $('skuNote').textContent = counterSkus.length === 0 ? 'Hiện không còn máy nào có hàng để bán tại quầy.'
+        : found.length === 0 ? 'Không có máy còn hàng nào khớp. Thử gõ ít chữ hơn hoặc gõ mã SKU.'
+        : found.length === counterSkus.length ? `${found.length} máy còn hàng. Gõ vài chữ để tìm nhanh.`
+        : `${found.length} trên ${counterSkus.length} máy còn hàng khớp.`;
+    }
+
+    $('skuSearch').addEventListener('input', drawCounterSkus);
+    // Enter trong ô tìm: chọn máy đầu tiên của kết quả chứ không gửi biểu mẫu
+    $('skuSearch').addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      const first = $('skuList').querySelector('input');
+      if (first) { first.checked = true; pickedSku = first.value; first.focus(); }
+    });
+    $('skuList').addEventListener('change', (event) => { pickedSku = event.target.value; $('skuNote').className = 'small muted'; });
 
     loadCounterSkus();
     load();

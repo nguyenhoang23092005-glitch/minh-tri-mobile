@@ -16,6 +16,13 @@ function with_stock($variant) {
     return $variant;
 }
 
+// Lọc theo tình trạng máy: 'Likenew' lấy mọi mức Likenew (99%, 98%, 97%); giá trị khác phải khớp đúng (v1.8.0)
+function condition_match($condition, $wanted) {
+    if ($wanted === '') return true;
+    if ($wanted === 'Likenew') return strpos($condition, 'Likenew') === 0;
+    return $condition === $wanted;
+}
+
 // GET /products?brand=&price_min=&price_max=&storage=&condition=&q=   (FR01, FR04, FR05)
 route('GET', '/products', function ($req) {
     $brand = str($req['query'], 'brand');
@@ -43,7 +50,7 @@ route('GET', '/products', function ($req) {
             && ($priceMin === '' || $v['price'] >= (float) $priceMin)
             && ($priceMax === '' || $v['price'] <= (float) $priceMax)
             && ($storage === '' || $v['storage'] === $storage)
-            && ($condition === '' || $v['condition'] === $condition)
+            && condition_match($v['condition'], $condition)
             && ($q === '' || stripos($v['brand'] . ' ' . $v['model'], $q) !== false);
         if (!$match) continue;
 

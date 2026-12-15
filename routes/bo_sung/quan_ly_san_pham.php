@@ -1,5 +1,5 @@
 <?php
-// BỔ SUNG (v1.3.0) - Thêm sản phẩm, thêm phiên bản, xóa và ngừng kinh doanh. Chỉ Chủ cửa hàng (ADMIN) dùng được:
+// BỔ SUNG (v1.3.0) - Thêm sản phẩm, thêm phiên bản, sửa phiên bản (v1.8.0), xóa và ngừng kinh doanh. Chỉ Chủ cửa hàng (ADMIN) dùng được:
 //  - Thêm sản phẩm phải nhập giá nhập, mà giá nhập chỉ Chủ cửa hàng được xem (BR06).
 //  - Ứng với dòng "Sản phẩm, biến thể, giá bán" của ma trận phân quyền (Bảng 3.22): Super Admin có CRUD.
 //    Marketing vẫn chỉ sửa nội dung và ẩn/hiện (us1_4_noi_dung.php), không thêm, không xóa (FR82).
@@ -124,6 +124,52 @@ route('POST', '/admin/products/:id/variants', function ($req) {
     audit($user['username'], 'VARIANT_CREATE', "{$product['brand']} {$product['model']}", "Thêm {$v['sku']}");
     http_response_code(201);
     return ['sku' => $v['sku']];
+});
+
+// PUT /admin/products/:id/variants/:sku  - sửa một phiên bản (bổ sung v1.8.0): màu, dung lượng, tình trạng, % pin,
+// giá bán, giá nhập, tồn kho. Mã SKU không đổi được vì đơn hàng, giữ hàng và POS đều trỏ tới mã này.
+// Đơn đã đặt giữ nguyên tên máy và giá đã chốt (BR07), chỉ đơn đặt sau mới theo thông tin mới.
+route('PUT', '/admin/products/:id/variants/:sku', function ($req) {
+    $user = auth('ADMIN');
+    product_schema();
+    $product = admin_product($req['params']['id']);
+    $current = db_one('SELECT sku FROM product_variant WHERE sku = ? AND product_id = ?', [$req['params']['sku'], $product['id']]);
+    if (!$current) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy phiên bản');
+    $sku = $current['sku'];
+    $new = variant_input(array_merge($req['body'], ['sku' => $sku]), "Phiên bản $sku");
+
+    $changes = db_transaction(function () use ($sku, $new) {
+        stock_lock([$sku]);                       // không cho đơn mới chen vào giữa lúc đổi tồn kho
+        $old = db_one('SELECT * FROM product_variant WHERE sku = ?', [$sku]);
+        if (!$old) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy phiên bản');
+        // Tồn kho không được thấp hơn số máy đang giữ cho các đơn chưa xong, nếu không sẽ có đơn không còn máy để giao
+        $held = (int) $old['stock'] - stock_atp($sku);
+        if ($new['stock'] < $held) {
+            throw new AppError(409, 'INVALID_STATE', "Đang giữ $held máy $sku cho các đơn chưa hoàn tất nên tồn kho không được nhỏ hơn $held");
+        }
+        db_run('UPDATE product_variant SET color = ?, color_hex = ?, storage = ?, `condition` = ?, battery = ?, price = ?, cost_price = ?, stock = ?
+                WHERE sku = ?',
+            [$new['color'], $new['color_hex'], $new['storage'], $new['condition'], $new['battery'], $new['price'], $new['cost_price'], $new['stock'], $sku]);
+
+        // Ghi lại đúng những gì đã đổi để đưa vào nhật ký
+        $names = ['storage' => 'dung lượng', 'color' => 'màu', 'color_hex' => 'mã màu', 'condition' => 'tình trạng', 'battery' => '% pin',
+                  'price' => 'giá bán', 'cost_price' => 'giá nhập', 'stock' => 'tồn kho'];
+        $changes = [];
+        foreach ($names as $field => $name) {
+            $before = $old[$field];
+            $after = $new[$field];
+            if ((string) $before === (string) $after) continue;
+            $money = $field === 'price' || $field === 'cost_price';
+            $text = function ($value) use ($money) {
+                if ($value === null || $value === '') return 'không có';
+                return $money ? vnd($value) : $value;
+            };
+            $changes[] = "$name " . $text($before) . ' -> ' . $text($after);
+        }
+        return $changes;
+    });
+    if ($changes) audit($user['username'], 'VARIANT_UPDATE', "{$product['brand']} {$product['model']}", "Sửa $sku: " . implode('; ', $changes));
+    return ['sku' => $sku, 'changed' => count($changes)];
 });
 
 // DELETE /admin/products/:id/variants/:sku  - xóa phiên bản nhập nhầm hoặc chưa từng bán

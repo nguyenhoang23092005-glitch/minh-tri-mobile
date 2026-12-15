@@ -124,7 +124,7 @@ route('PATCH', '/admin/staff/:id', function ($req) {
         // Chủ cửa hàng đặt lại mật khẩu cho người khác: đó là mật khẩu tạm, nhân viên phải đổi ngay lần đăng nhập đầu,
         // để Chủ cửa hàng không biết mật khẩu cuối cùng. Phiên đăng nhập cũ của tài khoản đó hết hiệu lực (v1.7.0).
         db_run('UPDATE staff_user SET password_hash = ?, must_change_password = ?, temp_expires_at = NULL, password_changed_at = ? WHERE id = ?',
-            [password_hash($password, PASSWORD_BCRYPT), $self ? 0 : 1, now(), $staff['id']]);
+            [password_hash($password, PASSWORD_BCRYPT), $self ? 0 : 1, password_stamp('staff_user', $staff['id']), $staff['id']]);
         clear_login_failures($staff['username']);
         $changes[] = 'Đặt lại mật khẩu';                  // nhật ký chỉ ghi việc đã đặt lại, không ghi mật khẩu
     }

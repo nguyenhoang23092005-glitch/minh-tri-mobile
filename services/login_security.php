@@ -119,6 +119,14 @@ function readable_secret($length) {
     return $text;
 }
 
+// Mốc "đổi mật khẩu" mới cho một tài khoản, luôn muộn hơn mốc đang lưu. Token chỉ còn hiệu lực khi mang đúng mốc này
+// (xem token_outdated), nên hai lần đổi trong cùng một giây vẫn phải ra hai mốc khác nhau; nếu không, token cấp
+// giữa hai lần đổi vẫn dùng được sau lần đổi thứ hai. $table: 'staff_user' hoặc 'customer_account'.
+function password_stamp($table, $id) {
+    $before = to_time(db_value("SELECT password_changed_at FROM $table WHERE id = ?", [$id]));
+    return gmdate('Y-m-d H:i:s', max(time(), $before + 1));
+}
+
 // Mã khôi phục dạng ABCD-EFGH; khi nhập lại thì bỏ dấu gạch, khoảng trắng và không phân biệt hoa thường
 function normalize_recovery_code($code) {
     return strtoupper(preg_replace('/[^A-Za-z0-9]/', '', (string) $code));
