@@ -426,3 +426,49 @@ tr.edit-row > td { background: #f8f9fc; padding: 12px; }
 tr.edit-row form { position: sticky; left: 0; max-width: calc(100vw - 94px); }
 tr.edit-row h4 { margin: 0 0 4px; font-size: 15px; }
 tr.edit-row .notice { margin-bottom: 12px; }
+
+/* ---------- Bổ sung v1.8.1 ---------- */
+/* Footer sát đáy: thêm margin-top:auto để vẫn đúng nếu có phần tử chen giữa main và footer */
+body > .footer { margin-top: auto; }
+
+/* Trang giỏ hàng: thanh trên cùng */
+.cart-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 14px 18px; margin-bottom: 16px; }
+.cart-top .back { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.cart-top .back:hover { color: var(--brand); }
+.cart-top .sep { color: var(--line); }
+.cart-top h1 { margin: 0; font-size: 18px; font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.cart-top .count { font-size: 14px; }
+
+/* Giỏ hàng trống */
+.cart-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 36px 20px 28px; }
+.cart-empty .art { width: 220px; max-width: 70%; height: auto; margin-bottom: 12px; }
+.cart-empty h2 { font-size: 22px; margin: 4px 0 6px; }
+.cart-empty p { max-width: 46ch; }
+.cart-empty .btn { width: 100%; max-width: 420px; margin-top: 8px; min-height: 48px; font-size: 16px; }
+.cart-empty .help { margin: 16px 0 0; }
+
+@media (min-width: 768px) {
+  .cart-summary { position: sticky; top: 16px; }
+  .cart-empty { padding: 48px 24px 36px; min-height: 440px; justify-content: center; }
+}
+
+/* Trang tra cứu đơn: thẻ ở giữa có hình minh họa và 3 bước */
+.track-card { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 32px 20px 24px; }
+.track-card .art { width: 150px; height: auto; margin-bottom: 8px; }
+.track-card h1 { font-size: 26px; margin: 0 0 4px; }
+.track-card .lead { margin-bottom: 18px; }
+.track-fields { width: 100%; max-width: 360px; text-align: left; }
+.track-fields .btn { width: 100%; }
+.track-steps { list-style: none; margin: 24px 0 0; padding: 18px 0 0; border-top: 1px solid var(--line); width: 100%;
+  display: grid; gap: 10px; text-align: left; font-size: 14px; color: var(--muted); }
+.track-steps li { display: flex; align-items: center; gap: 10px; }
+.track-steps b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: #e8ecfc; color: var(--brand-dark); font-size: 13px; }
+.track-card .help { margin: 16px 0 0; }
+@media (min-width: 640px) {
+  .track-steps { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .track-steps li { flex-direction: column; text-align: center; gap: 6px; }
+}
+@media (min-width: 768px) {
+  .track-card { padding: 40px 32px 28px; min-height: 440px; justify-content: center; }
+}

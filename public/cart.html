@@ -4,15 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Giỏ hàng - Minh Trí Mobile</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=1.8.1">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <header id="header"></header>
 
   <main class="wrap">
-    <h1>Giỏ hàng</h1>
-    <div id="empty" class="notice info hidden">Giỏ hàng đang trống. <a href="index.html">Xem điện thoại</a></div>
+    <!-- Thanh trên cùng: quay lại mua tiếp (v1.8.1) -->
+    <div class="cart-top panel">
+      <a class="back" href="index.html"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Tiếp tục mua sắm</a>
+      <span class="sep" aria-hidden="true">/</span>
+      <h1>Giỏ hàng của bạn</h1>
+      <span class="count muted" id="cartPieces"></span>
+    </div>
+
+    <!-- Giỏ hàng trống (v1.8.1): hình minh họa, lời nhắc, nút về trang chủ và số hỗ trợ -->
+    <section id="empty" class="panel cart-empty hidden" aria-labelledby="emptyTitle">
+      <svg class="art" viewBox="0 0 240 180" role="img" aria-label="Giỏ hàng trống">
+        <ellipse cx="120" cy="158" rx="92" ry="12" fill="#e3e8f8"/>
+        <circle cx="120" cy="88" r="70" fill="#eef1fc"/>
+        <rect x="104" y="20" width="44" height="80" rx="8" fill="#ffffff" stroke="#1f3fd1" stroke-width="3" transform="rotate(12 126 60)"/>
+        <rect x="118" y="26" width="16" height="3" rx="1.5" fill="#1f3fd1" transform="rotate(12 126 60)"/>
+        <path d="M58 76h124l-12 70a8 8 0 0 1-8 7H78a8 8 0 0 1-8-7z" fill="#1f3fd1"/>
+        <path d="M52 70h136a6 6 0 0 1 0 12H52a6 6 0 0 1 0-12z" fill="#162e9c"/>
+        <g stroke="#9fb0f2" stroke-width="5" stroke-linecap="round"><path d="M92 96v40"/><path d="M110 96v40"/><path d="M130 96v40"/><path d="M148 96v40"/></g>
+        <path d="M84 70l22-30M156 70l-22-30" stroke="#162e9c" stroke-width="5" stroke-linecap="round" fill="none"/>
+        <g fill="#f5b70a"><path d="M196 40l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M42 50l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>
+      </svg>
+      <h2 id="emptyTitle">Giỏ hàng trống</h2>
+      <p class="muted">Chưa có điện thoại nào trong giỏ. Chọn máy bạn thích rồi bấm "Thêm vào giỏ".</p>
+      <a class="btn" href="index.html">Về trang chủ</a>
+      <p class="help small muted" id="emptyHelp"></p>
+    </section>
 
     <div class="two" id="content">
       <!-- Cột trái: sản phẩm và thông tin nhận hàng (US3.1) -->
@@ -61,9 +85,9 @@
         </div>
       </form>
 
-      <!-- Cột phải: tóm tắt tiền -->
-      <div class="panel">
-        <h2>Tóm tắt đơn hàng</h2>
+      <!-- Cột phải: tóm tắt tiền (đứng yên khi cuộn trên máy tính) -->
+      <div class="panel cart-summary">
+        <h2>Thông tin đơn hàng</h2>
         <div class="sum" id="summary"></div>
         <div id="message" class="hidden" style="margin-top:12px"></div>
         <button class="btn" style="width:100%; margin-top:16px" form="orderForm">Đặt hàng và nhận mã QR</button>
@@ -72,9 +96,10 @@
     </div>
   </main>
 
-  <script src="js/common.js"></script>
+  <script src="js/common.js?v=1.8.1"></script>
   <script>
     renderHeader('cart');
+    $('emptyHelp').innerHTML = `Cần hỗ trợ, gọi <a href="tel:${STORE.hotline.replace(/\s/g, '')}">${esc(STORE.hotline)}</a> (${esc(STORE.hours)})`;
 
     const radio = (name) => document.querySelector(`input[name=${name}]:checked`).value;
 
@@ -114,6 +139,8 @@
       const cart = getCart();
       $('empty').classList.toggle('hidden', cart.length > 0);
       $('content').classList.toggle('hidden', cart.length === 0);
+      const pieces = cart.reduce((n, item) => n + item.qty, 0);
+      $('cartPieces').textContent = pieces ? `(${pieces} sản phẩm)` : '';
       if (cart.length === 0) return;
 
       const delivery = radio('delivery');
@@ -160,6 +187,7 @@
 
       const later = delivery === 'PICKUP' ? 'Trả tại quầy khi nhận máy' : 'Trả khi nhận hàng (COD)';
       $('summary').innerHTML = `
+        <span>Số lượng sản phẩm</span><span>${quote.lines.reduce((n, line) => n + line.qty, 0)}</span>
         <span>Tiền hàng</span><span class="price">${money(quote.goods_total)}</span>
         <span>Phí vận chuyển</span><span>${money(quote.shipping_fee)}</span>
         ${quote.discount ? `<span>Voucher ${esc(quote.voucher_code)}</span><span>-${money(quote.discount)}</span>` : ''}

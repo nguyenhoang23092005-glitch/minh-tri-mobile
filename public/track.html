@@ -4,27 +4,47 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tra cứu đơn hàng - Minh Trí Mobile</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=1.8.1">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <header id="header"></header>
 
-  <main class="wrap" style="max-width:640px">
-    <h1>Tra cứu đơn hàng</h1>
-
+  <main class="wrap" style="max-width:720px">
     <!-- Bước 1: SĐT; Bước 2: nhập OTP; sau đó hiện các đơn của số điện thoại này (US3.4, FR52; bỏ ô mã đơn từ v1.5.0) -->
-    <form class="panel" id="lookupForm">
-      <div class="field" style="max-width:320px"><label for="phone">Số điện thoại đặt hàng</label>
-        <input type="tel" id="phone" required placeholder="0912345678" autocomplete="tel"></div>
-      <button class="btn" id="otpButton">Gửi mã OTP</button>
+    <!-- Bố cục thẻ ở giữa có hình minh họa và 3 bước (v1.8.1), cùng kiểu với giỏ hàng trống -->
+    <form class="panel track-card" id="lookupForm">
+      <svg class="art" viewBox="0 0 160 120" aria-hidden="true">
+        <ellipse cx="80" cy="108" rx="60" ry="8" fill="#e3e8f8"/>
+        <circle cx="80" cy="56" r="48" fill="#eef1fc"/>
+        <rect x="50" y="16" width="52" height="72" rx="6" fill="#ffffff" stroke="#1f3fd1" stroke-width="3"/>
+        <g stroke="#9fb0f2" stroke-width="4" stroke-linecap="round"><path d="M60 32h32"/><path d="M60 44h24"/><path d="M60 56h28"/></g>
+        <circle cx="104" cy="74" r="16" fill="#ffffff" stroke="#162e9c" stroke-width="5"/>
+        <path d="M115 86l12 12" stroke="#162e9c" stroke-width="6" stroke-linecap="round"/>
+        <path d="M97 74l5 5 9-10" fill="none" stroke="#1f3fd1" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h1>Tra cứu đơn hàng</h1>
+      <p class="muted lead">Chỉ cần số điện thoại đã đặt hàng.</p>
 
-      <div id="otpStep" class="hidden" style="margin-top:16px; border-top:1px solid var(--line); padding-top:16px">
-        <div class="field" style="max-width:220px"><label for="otp">Mã OTP (6 chữ số)</label><input type="text" id="otp" inputmode="numeric" maxlength="6"></div>
-        <button type="button" class="btn" onclick="view()">Xem đơn hàng</button>
-        <p class="notice warn small" style="margin-top:14px">Bản đồ án không gửi SMS thật: xem mã OTP ở mục "Tin nhắn đã gửi"
-          của <a href="simulator.html" target="_blank">trang giả lập</a>.</p>
+      <div class="track-fields">
+        <div class="field"><label for="phone">Số điện thoại đặt hàng</label>
+          <input type="tel" id="phone" required placeholder="0912345678" autocomplete="tel"></div>
+        <button class="btn" id="otpButton">Gửi mã OTP</button>
+
+        <div id="otpStep" class="hidden" style="margin-top:16px; border-top:1px solid var(--line); padding-top:16px">
+          <div class="field"><label for="otp">Mã OTP (6 chữ số)</label><input type="text" id="otp" inputmode="numeric" maxlength="6"></div>
+          <button type="button" class="btn" onclick="view()">Xem đơn hàng</button>
+          <p class="notice warn small" style="margin-top:14px">Bản đồ án không gửi SMS thật: xem mã OTP ở mục "Tin nhắn đã gửi"
+            của <a href="simulator.html" target="_blank">trang giả lập</a>.</p>
+        </div>
       </div>
+
+      <ol class="track-steps">
+        <li><b>1</b><span>Nhập số điện thoại</span></li>
+        <li><b>2</b><span>Nhập mã OTP gửi qua SMS</span></li>
+        <li><b>3</b><span>Xem tiến trình, hủy đơn nếu cần</span></li>
+      </ol>
+      <p class="help small muted" id="trackHelp"></p>
     </form>
 
     <div id="message" class="hidden" style="margin-top:16px"></div>
@@ -59,9 +79,10 @@
     </div>
   </main>
 
-  <script src="js/common.js"></script>
+  <script src="js/common.js?v=1.8.1"></script>
   <script>
     renderHeader('track');
+    $('trackHelp').innerHTML = `Không tra được? Gọi <a href="tel:${STORE.hotline.replace(/\s/g, '')}">${esc(STORE.hotline)}</a> (${esc(STORE.hours)})`;
 
     function message(kind, text) {
       $('message').classList.remove('hidden');

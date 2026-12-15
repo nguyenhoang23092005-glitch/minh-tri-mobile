@@ -2,6 +2,12 @@
 
 Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứng với Increment của một Sprint.
 
+## v1.8.1 – Giỏ hàng và tra cứu đơn không còn khoảng trắng
+
+- **Footer sát đáy** chắc chắn hơn (`margin-top: auto`), và mọi trang gọi `style.css`, `common.js`, `admin.js` kèm `?v=1.8.1` để trình duyệt và host không dùng bản CSS cũ đã lưu tạm. Lần sau sửa CSS/JS thì tăng số này.
+- **Trang giỏ hàng:** thanh trên cùng "Tiếp tục mua sắm / Giỏ hàng của bạn" kèm số sản phẩm; giỏ trống hiện thẻ có hình minh họa, nút "Về trang chủ" và số hotline; khung "Thông tin đơn hàng" thêm dòng Số lượng sản phẩm và đứng yên khi cuộn trên máy tính.
+- **Trang tra cứu đơn:** thẻ ở giữa có hình minh họa, 3 bước tra cứu và số hotline.
+
 ## v1.8.0 – Sửa phiên bản, tìm máy ở Thu ngân, bộ lọc và footer
 
 - **Trang Sản phẩm (quản trị):** mỗi phiên bản có nút **Sửa** cạnh nút Xóa. Chủ cửa hàng sửa được dung lượng, màu, tình trạng, % pin, giá bán, giá nhập, tồn kho; mã SKU không đổi được. Đơn đã đặt giữ nguyên giá đã chốt. Tồn kho không sửa xuống dưới số máy đang giữ cho đơn chưa hoàn tất. Nhật ký ghi `VARIANT_UPDATE` kèm đúng phần đã đổi. API mới: `PUT /admin/products/:id/variants/:sku`.
