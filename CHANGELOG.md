@@ -2,6 +2,13 @@
 
 Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứng với Increment của một Sprint.
 
+## v1.8.2 – Trang Sản phẩm gọn hơn, có ô tìm kiếm
+
+- **Ô tìm kiếm** thay cho dòng giới thiệu ở đầu trang Sản phẩm (quản trị): gõ hãng, dòng máy, mã SKU, màu hoặc dung lượng, không cần dấu. Vai trò khác Chủ cửa hàng vẫn thấy lời nhắc giá và tồn kho chỉ đọc.
+- **Mỗi sản phẩm thu gọn thành một dòng**: tên, số phiên bản, tổng tồn, giá thấp nhất, số phiên bản hết hàng và trạng thái. Bấm vào tên để xổ bảng phiên bản và các nút. Khối đang mở được giữ nguyên sau khi lưu và khi tải lại trang; sản phẩm vừa thêm hiện sẵn ở trạng thái mở. Có nút "Mở tất cả / Thu gọn tất cả".
+- Bảng phiên bản: chấm màu luôn đi liền dung lượng, % pin xuống dòng dưới tình trạng, nên bảng vừa khung và nút Sửa, Xóa luôn cùng một hàng.
+- Số phiên bản CSS/JS tăng lên `?v=1.8.2`.
+
 ## v1.8.1 – Giỏ hàng và tra cứu đơn không còn khoảng trắng
 
 - **Footer sát đáy** chắc chắn hơn (`margin-top: auto`), và mọi trang gọi `style.css`, `common.js`, `admin.js` kèm `?v=1.8.1` để trình duyệt và host không dùng bản CSS cũ đã lưu tạm. Lần sau sửa CSS/JS thì tăng số này.

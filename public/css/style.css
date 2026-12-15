@@ -472,3 +472,34 @@ body > .footer { margin-top: auto; }
 @media (min-width: 768px) {
   .track-card { padding: 40px 32px 28px; min-height: 440px; justify-content: center; }
 }
+
+/* ---------- Bổ sung v1.8.2: trang Sản phẩm (quản trị) ---------- */
+.product-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 12px; }
+.product-head h2 { margin: 0 auto 0 0; }
+.product-search { position: relative; flex: 1 1 320px; max-width: 460px; }
+.product-search svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.product-search input { width: 100%; min-height: 40px; padding: 8px 12px 8px 38px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--surface); color: var(--ink); font: inherit; }
+.product-search input:focus { outline: 2px solid var(--brand); outline-offset: 1px; border-color: var(--brand); }
+@media (max-width: 639px) { .product-search { order: 3; flex-basis: 100%; max-width: none; } }
+
+/* Mỗi sản phẩm là một khối thu gọn: bấm tên để xổ bảng phiên bản */
+.product-block { padding: 0; }
+.product-block > summary { display: flex; align-items: center; gap: 12px; padding: 14px 18px; cursor: pointer; list-style: none; border-radius: 10px; }
+.product-block > summary::-webkit-details-marker { display: none; }
+.product-block > summary:hover { background: #f8f9fc; }
+.product-block > summary::before { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px 0 2px; border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink); transform: rotate(-45deg); transition: transform .15s; }
+.product-block[open] > summary::before { transform: rotate(45deg); }
+.product-block[open] > summary { border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; }
+.product-block > summary .name { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.product-block > summary .name b { font-size: 16px; }
+.product-block > summary .tag { flex: none; }
+.product-block > :not(summary) { margin-left: 18px; margin-right: 18px; }
+.product-block > :last-child { margin-bottom: 18px; }
+.warn-text { color: var(--warn); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .product-block > summary::before { transition: none; } }
+.product-block.faded > summary b { color: var(--muted); }
+/* Bảng phiên bản: màu, dung lượng và tình trạng không bị ngắt dòng; ô hẹp lại để bảng vừa khung */
+.product-block .nowrap { white-space: nowrap; }
+.product-block th, .product-block td { padding-left: 10px; padding-right: 10px; }

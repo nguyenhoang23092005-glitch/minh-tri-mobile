@@ -5,20 +5,24 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sản phẩm - Quản trị Minh Trí Mobile</title>
-  <link rel="stylesheet" href="../css/style.css?v=1.8.1">
+  <link rel="stylesheet" href="../css/style.css?v=1.8.2">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <header id="header"></header>
 
   <main class="wrap">
-    <div class="row spread" style="margin-bottom:12px">
-      <h2 style="margin:0">Sản phẩm</h2>
-      <div class="row">
-        <span class="small muted" id="roleNote"></span>
-        <button type="button" class="btn small hidden" id="openNew" onclick="openNew()">Thêm sản phẩm</button>
+    <!-- Đầu trang: ô tìm sản phẩm thay cho dòng giới thiệu (v1.8.2) -->
+    <div class="product-head">
+      <h2>Sản phẩm</h2>
+      <div class="product-search">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="search" id="q" placeholder="Tìm theo hãng, dòng máy, mã SKU, màu, dung lượng" aria-label="Tìm sản phẩm" autocomplete="off">
       </div>
+      <button type="button" class="btn small outline" id="toggleAll" onclick="toggleAll()">Mở tất cả</button>
+      <button type="button" class="btn small hidden" id="openNew" onclick="openNew()">Thêm sản phẩm</button>
     </div>
+    <p class="small muted hidden" id="roleNote" style="margin:-4px 0 12px"></p>
 
     <!-- Thêm sản phẩm mới: chỉ Chủ cửa hàng (bổ sung v1.3.0) -->
     <section class="panel hidden" id="newPanel" style="margin-bottom:16px">
@@ -64,18 +68,21 @@
     </section>
     <datalist id="brands"></datalist>
 
+    <p class="small muted" id="found" aria-live="polite" style="margin:0 0 10px"></p>
     <div id="list" class="stack"></div>
   </main>
 
-  <script src="../js/common.js?v=1.8.1"></script>
-  <script src="../js/admin.js?v=1.8.1"></script>
+  <script src="../js/common.js?v=1.8.2"></script>
+  <script src="../js/admin.js?v=1.8.2"></script>
   <script>
     const isAdmin = user.role === 'ADMIN';
     const canEdit = isAdmin || user.role === 'MARKETING';      // FR82: Marketing quản trị nội dung, không sửa giá/tồn kho
     const CONDITIONS = ['Mới Fullbox', 'Likenew 99%', 'Likenew 98%', 'Likenew 97%'];
-    $('roleNote').textContent = isAdmin
-      ? 'Chủ cửa hàng xem được giá nhập, lợi nhuận gộp và thêm, sửa, xóa sản phẩm.'
-      : 'Giá bán và tồn kho được đồng bộ từ POS nên chỉ đọc.';
+    // Vai trò khác Chủ cửa hàng vẫn thấy lời nhắc giá và tồn kho chỉ đọc
+    if (!isAdmin) {
+      $('roleNote').textContent = 'Giá bán và tồn kho được đồng bộ từ POS nên chỉ đọc.';
+      $('roleNote').classList.remove('hidden');
+    }
     if (isAdmin) $('openNew').classList.remove('hidden');
 
     // ---------------- Một khối nhập phiên bản (dùng cho "Thêm sản phẩm", "Thêm phiên bản" và "Sửa") ----------------
@@ -194,6 +201,7 @@
       try {
         const created = await api('/admin/products', 'POST', body);
         const name = `${body.brand} ${body.model}`;
+        OPEN.add(Number(created.id)); saveOpen();          // sản phẩm vừa thêm hiện sẵn ở trạng thái mở
         // Sản phẩm đã lưu xong mới tải ảnh. Ảnh lỗi thì sản phẩm vẫn còn, thêm ảnh lại ở mục "Sửa nội dung hiển thị".
         let imageNote = '';
         if (files.length) {
@@ -306,28 +314,58 @@
       }
     }
 
+    let PRODUCTS = [];       // danh sách lấy từ máy chủ, để lọc theo ô tìm kiếm mà không gọi lại API
+    // Sản phẩm đang mở ra: giữ nguyên khi vẽ lại danh sách (sau khi lưu, sửa, tìm kiếm) và khi tải lại trang
+    let OPEN = new Set();
+    try { OPEN = new Set(JSON.parse(sessionStorage.getItem('products_open') || '[]')); } catch (e) { }
+    const saveOpen = () => { try { sessionStorage.setItem('products_open', JSON.stringify([...OPEN])); } catch (e) { } };
     let NAMES = {};          // id sản phẩm -> "Hãng Dòng máy", dùng trong câu hỏi xác nhận
     let VARIANTS = {};       // mã SKU -> phiên bản, để điền sẵn vào ô khi bấm "Sửa"
 
     async function load() {
       if (canEdit && !DEFAULTS.commitments) DEFAULTS = await api('/admin/product-defaults');
-      const products = await api('/admin/products');
-      NAMES = Object.fromEntries(products.map((p) => [p.id, `${p.brand} ${p.model}`]));
-      VARIANTS = Object.fromEntries(products.flatMap((p) => p.variants.map((v) => [v.sku, v])));
-      $('brands').innerHTML = [...new Set(products.map((p) => p.brand))].map((b) => `<option value="${esc(b)}">`).join('');
+      PRODUCTS = await api('/admin/products');
+      NAMES = Object.fromEntries(PRODUCTS.map((p) => [p.id, `${p.brand} ${p.model}`]));
+      VARIANTS = Object.fromEntries(PRODUCTS.flatMap((p) => p.variants.map((v) => [v.sku, v])));
+      $('brands').innerHTML = [...new Set(PRODUCTS.map((p) => p.brand))].map((b) => `<option value="${esc(b)}">`).join('');
+      draw();
+    }
+
+    // Bỏ dấu, viết thường: gõ "xanh duong" vẫn ra "Xanh dương"
+    const plain = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+
+    // Mỗi từ gõ vào phải có trong hãng, dòng máy hoặc một phiên bản (SKU, màu, dung lượng, tình trạng)
+    function matches(p, words) {
+      const text = plain([p.brand, p.model, ...p.variants.flatMap((v) => [v.sku, v.color, v.storage, v.condition])].join(' '));
+      return words.every((w) => text.includes(w));
+    }
+
+    // Dòng tóm tắt hiện cạnh tên khi khối đang thu gọn
+    function brief(p) {
+      const stock = p.variants.reduce((n, v) => n + v.stock, 0);
+      const out = p.variants.filter((v) => v.atp <= 0).length;
+      const low = Math.min(...p.variants.map((v) => v.price));
+      return `${p.variants.length} phiên bản · tồn ${stock} máy · giá từ ${money(low)}` + (out ? ` · <span class="warn-text">${out} phiên bản hết hàng</span>` : '');
+    }
+
+    function draw() {
+      const words = plain($('q').value).split(/\s+/).filter(Boolean);
+      const products = PRODUCTS.filter((p) => matches(p, words));
+      $('found').textContent = words.length === 0 ? `${PRODUCTS.length} sản phẩm. Bấm vào tên sản phẩm để xem các phiên bản.`
+        : products.length ? `Tìm thấy ${products.length} trên ${PRODUCTS.length} sản phẩm.` : 'Không có sản phẩm nào khớp. Thử gõ ít chữ hơn hoặc gõ mã SKU.';
       // Máy chủ chỉ trả cost_price/gross_profit/in_use cho ADMIN nên các cột này tự biến mất với vai trò khác (AC6.1.1)
       $('list').innerHTML = products.map((p) => `
-        <section class="panel${p.discontinued ? ' faded' : ''}">
-          <div class="row spread">
-            <h3 style="margin:0">${esc(p.brand)} ${esc(p.model)}</h3>
+        <details class="panel product-block${p.discontinued ? ' faded' : ''}" data-id="${p.id}" ${OPEN.has(p.id) ? 'open' : ''}>
+          <summary>
+            <span class="name"><b>${esc(p.brand)} ${esc(p.model)}</b><span class="small muted">${brief(p)}</span></span>
             ${productTag(p)}
-          </div>
-          <div class="table-wrap" style="margin-top:10px"><table>
+          </summary>
+          <div class="table-wrap" style="margin-top:12px"><table>
             <tr><th>SKU</th><th>Phiên bản</th><th>Tình trạng</th><th class="num">Giá bán</th><th class="num">Tồn vật lý</th><th class="num">Khả dụng (ATP)</th>
                 ${isAdmin ? '<th class="num">Giá nhập</th><th class="num">Lợi nhuận gộp</th><th></th>' : ''}</tr>
             ${p.variants.map((v) => `
-              <tr><td class="sku">${esc(v.sku)}</td><td><span class="dot inline" style="background:${esc(v.color_hex)}"></span>${esc(v.storage)}, ${esc(v.color)}</td>
-                  <td>${esc(v.condition)}${v.battery ? ', pin ' + v.battery + '%' : ''}</td>
+              <tr><td class="sku">${esc(v.sku)}</td><td><span class="nowrap"><span class="dot inline" style="background:${esc(v.color_hex)}"></span>${esc(v.storage)},</span> ${esc(v.color)}</td>
+                  <td><span class="nowrap">${esc(v.condition)}</span>${v.battery ? `<br><span class="small muted">pin ${v.battery}%</span>` : ''}</td>
                   <td class="num">${money(v.price)}</td><td class="num">${v.stock}</td>
                   <td class="num"><span class="tag ${v.atp > 0 ? 'ok' : 'warn'}">${v.atp}</span></td>
                   ${isAdmin ? `<td class="num">${money(v.cost_price)}</td><td class="num">${money(v.gross_profit)}</td>
@@ -337,8 +375,33 @@
           </table></div>
           ${isAdmin ? adminTools(p) : ''}
           ${canEdit ? contentForm(p) : ''}
-        </section>`).join('');
+        </details>`).join('');
+      updateToggleAll();
     }
+
+    // Ghi nhớ khối nào đang mở (sự kiện toggle không nổi bọt nên bắt ở pha capture)
+    $('list').addEventListener('toggle', (event) => {
+      const block = event.target;
+      if (!block.classList || !block.classList.contains('product-block')) return;
+      const id = Number(block.dataset.id);
+      block.open ? OPEN.add(id) : OPEN.delete(id);
+      saveOpen();
+      updateToggleAll();
+    }, true);
+
+    // Nút "Mở tất cả" / "Thu gọn tất cả" cho các sản phẩm đang hiện
+    function updateToggleAll() {
+      const blocks = [...document.querySelectorAll('.product-block')];
+      $('toggleAll').classList.toggle('hidden', blocks.length === 0);
+      $('toggleAll').textContent = blocks.length && blocks.every((b) => b.open) ? 'Thu gọn tất cả' : 'Mở tất cả';
+    }
+    function toggleAll() {
+      const blocks = [...document.querySelectorAll('.product-block')];
+      const open = !blocks.every((b) => b.open);
+      blocks.forEach((b) => { b.open = open; });
+    }
+
+    $('q').addEventListener('input', draw);
 
     function save(event, id) {
       event.preventDefault();
