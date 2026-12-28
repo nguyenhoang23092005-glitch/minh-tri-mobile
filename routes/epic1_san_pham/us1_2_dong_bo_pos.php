@@ -18,6 +18,7 @@ function webhook_pos($rawBody, $timestamp, $signature) {
     // 1. Kiểm tra chữ ký HMAC: sai chữ ký thì bỏ qua gói tin và cảnh báo Admin (AC1.2.2)
     if (!verify_webhook($rawBody, $timestamp, $signature)) {
         sync_log('POS', $event ?: '?', 'REJECTED', 'Sai chữ ký');
+        app_log('WARN', 'Webhook POS sai chữ ký, đã từ chối');
         notify('TELEGRAM', 'Chủ cửa hàng', 'CẢNH BÁO: Webhook POS sai chữ ký, gói tin đã bị bỏ qua');
         throw new AppError(401, 'UNAUTHENTICATED', 'Chữ ký Webhook không hợp lệ');
     }

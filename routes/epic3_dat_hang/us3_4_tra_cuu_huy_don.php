@@ -1,62 +1,48 @@
 <?php
 // EPIC 3 - US3.4: Tra cứu và hủy đơn, hoàn tiền cọc (FR52-FR53, BR08)
 // Khách xác thực bằng SĐT + OTP (từ v1.5.0 không cần nhớ mã đơn); cách cũ mã đơn + SĐT + OTP vẫn dùng được.
+// Mã OTP được tạo và kiểm tra ở services/order_otp.php.
 
 // POST /orders/track/otp  { phone }  hoặc  { order_code, phone }  - gửi OTP qua SMS (giả lập)
 route('POST', '/orders/track/otp', function ($req) {
     $phone = str($req['body'], 'phone');
-    if (!array_key_exists('order_code', $req['body']) || $req['body']['order_code'] === '') {
+    $code = str($req['body'], 'order_code');
+
+    if ($code === '') {
         // Chỉ nhập SĐT: một mã OTP dùng chung cho mọi đơn của số điện thoại này. Mã chỉ gửi về chính số đó,
         // nên người khác biết SĐT cũng không xem được đơn.
-        if (!preg_match('/^0\d{9}$/D', $phone)) throw new AppError(400, 'VALIDATION_ERROR', 'Số điện thoại gồm 10 chữ số, bắt đầu bằng 0');
-        $count = (int) db_value('SELECT COUNT(*) FROM customer_order WHERE phone = ?', [$phone]);
-        if ($count === 0) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng nào đặt bằng số điện thoại này');
-        $otp = (string) random_int(100000, 999999);
-        db_run('UPDATE customer_order SET otp_code = ?, otp_expires_at = ? WHERE phone = ?', [$otp, add_minutes(5), $phone]);
-        notify('SMS', $phone, "Minh Trí Mobile: mã OTP tra cứu đơn hàng của bạn là $otp (hiệu lực 5 phút).");
-        return ['ok' => true];
+        if (!is_phone($phone)) throw new AppError(400, 'VALIDATION_ERROR', 'Số điện thoại gồm 10 chữ số, bắt đầu bằng 0');
+        $orders = db_all('SELECT id FROM customer_order WHERE phone = ?', [$phone]);
+        if (!$orders) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng nào đặt bằng số điện thoại này');
+        $what = 'đơn hàng của bạn';
+    } else {
+        $orders = db_all('SELECT id FROM customer_order WHERE id = ? AND phone = ?', [parse_code($code), $phone]);
+        // Sai mã đơn hay sai SĐT đều báo chung một câu để không làm lộ thông tin (AC3.4.1)
+        if (!$orders) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
+        $what = 'đơn ' . order_code($orders[0]['id']);
     }
-    $id = parse_code($req['body']['order_code'] ?? '');
-    $order = db_one('SELECT id, phone FROM customer_order WHERE id = ? AND phone = ?', [$id, str($req['body'], 'phone')]);
-    // Sai mã đơn hay sai SĐT đều báo chung một câu để không làm lộ thông tin (AC3.4.1)
-    if (!$order) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng');
-
-    // Mã OTP 6 chữ số, hiệu lực 5 phút, lưu vào đơn hàng (PHP không giữ được dữ liệu trong bộ nhớ giữa hai yêu cầu)
-    $otp = (string) random_int(100000, 999999);
-    db_run('UPDATE customer_order SET otp_code = ?, otp_expires_at = ? WHERE id = ?', [$otp, add_minutes(5), $id]);
-    notify('SMS', $order['phone'], 'Minh Trí Mobile: mã OTP tra cứu đơn ' . order_code($id) . " là $otp (hiệu lực 5 phút).");
+    send_order_otp($phone, array_column($orders, 'id'), $what);
     return ['ok' => true];
 });
-
-function check_otp($orderId, $otp) {
-    $saved = db_one('SELECT otp_code, otp_expires_at FROM customer_order WHERE id = ?', [$orderId]);
-    $valid = $saved && $saved['otp_code'] !== null && $saved['otp_expires_at'] >= now()
-        && hash_equals($saved['otp_code'], is_scalar($otp) ? (string) $otp : '');
-    if (!$valid) throw new AppError(401, 'OTP_INVALID', 'Mã OTP không đúng hoặc đã hết hạn');
-}
 
 // GET /orders/track?phone=&otp=       - danh sách đơn của số điện thoại, mới nhất trước (v1.5.0)
 // GET /orders/track?order_code=&otp=  - trạng thái và dòng thời gian xử lý của một đơn (FR52)
 route('GET', '/orders/track', function ($req) {
-    if (!isset($req['query']['order_code'])) {
-        $otp = $req['query']['otp'] ?? '';
-        $otp = is_scalar($otp) ? (string) $otp : '';
-        $list = [];
-        $rows = db_all('SELECT id, otp_code, otp_expires_at FROM customer_order WHERE phone = ? ORDER BY id DESC', [str($req['query'], 'phone')]);
-        foreach ($rows as $row) {
-            // Chỉ trả các đơn mà mã OTP này còn hiệu lực (sai SĐT, sai mã hay hết hạn đều ra danh sách rỗng)
-            if ($row['otp_code'] === null || $row['otp_expires_at'] < now() || !hash_equals($row['otp_code'], $otp)) continue;
-            $order = get_order($row['id']);
-            $list[] = ['order_code' => $order['code'], 'status' => $order['status'], 'status_label' => $order['status_label'],
-                       'created_at' => $order['created_at'], 'delivery_type' => $order['delivery_type'], 'total' => $order['total'], 'remaining' => $order['remaining'],
-                       'items' => array_column($order['items'], 'product_name')];
-        }
-        if (!$list) throw new AppError(401, 'OTP_INVALID', 'Mã OTP không đúng hoặc đã hết hạn');
-        return $list;
+    $otp = str($req['query'], 'otp');
+    if (isset($req['query']['order_code'])) {
+        $id = parse_code($req['query']['order_code']);
+        check_otp($id, $otp);
+        return order_tracking_view($id);
     }
-    $id = parse_code($req['query']['order_code'] ?? '');
-    check_otp($id, $req['query']['otp'] ?? '');
-    return order_tracking_view($id);
+
+    $list = [];
+    foreach (orders_by_otp(str($req['query'], 'phone'), $otp) as $id) {
+        $order = get_order($id);
+        $list[] = ['order_code' => $order['code'], 'status' => $order['status'], 'status_label' => $order['status_label'],
+                   'created_at' => $order['created_at'], 'delivery_type' => $order['delivery_type'], 'total' => $order['total'], 'remaining' => $order['remaining'],
+                   'items' => array_column($order['items'], 'product_name')];
+    }
+    return $list;
 });
 
 // Thông tin một đơn cho chính khách đặt đơn đó xem: trạng thái, tiền, dòng thời gian.
@@ -72,7 +58,7 @@ function order_tracking_view($id) {
     $history = [];
     foreach ($order['history'] as $h) $history[] = ['to_status' => $h['to_status'], 'note' => $h['note'], 'ts' => $h['ts']];
 
-    // Đơn đã hủy mà cửa hàng đã thu tiền: số tiền hoàn và Thu ngân đã hoàn xong chưa (BR08)
+    // Đơn đã hủy hoặc hoàn hàng mà cửa hàng đã thu tiền: số tiền hoàn và Thu ngân đã hoàn xong chưa (BR08)
     $refund = db_one("SELECT COALESCE(SUM(amount), 0) AS amount, COALESCE(SUM(status = 'PENDING'), 0) AS waiting
                       FROM refund WHERE order_id = ?", [$id]);
 
@@ -89,7 +75,7 @@ function order_tracking_view($id) {
 // POST /orders/:id/cancel  { otp, reason }  - khách tự hủy khi đơn chưa xuất kho (FR53, BR08)
 route('POST', '/orders/:id/cancel', function ($req) {
     $id = parse_code($req['params']['id']);
-    check_otp($id, $req['body']['otp'] ?? '');
+    check_otp($id, str($req['body'], 'otp'));
     $reason = limit(trim(str($req['body'], 'reason')), 255, 'Lý do hủy') ?: 'Khách hủy đơn';
     $refund = cancel_order($id, 'Khách hàng', $reason);
     return ['status' => 'DA_HUY', 'refund_amount' => $refund];

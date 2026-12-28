@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Đơn hàng - Quản trị Minh Trí Mobile</title>
-  <link rel="stylesheet" href="../css/style.css?v=1.8.2">
+  <link rel="stylesheet" href="../css/style.css?v=1.9.0">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -27,8 +27,27 @@
     </section>
   </main>
 
-  <script src="../js/common.js?v=1.8.2"></script>
-  <script src="../js/admin.js?v=1.8.2"></script>
+  <!-- Hoàn hàng (BR08, v1.9.0): khách không nhận, máy đã về lại cửa hàng -->
+  <dialog id="returnBox" class="dialog">
+    <form id="returnForm">
+      <h2 id="returnTitle"></h2>
+      <p class="small muted">Chỉ xác nhận khi cửa hàng đã nhận lại máy từ đơn vị vận chuyển. Máy sẽ được cộng lại vào tồn kho.</p>
+      <div class="field"><label for="returnReason">Lý do</label>
+        <select id="returnReason">
+          <option value="Khách từ chối nhận, máy không lỗi">Khách từ chối nhận, máy không lỗi</option>
+          <option value="Không liên lạc được với khách">Không liên lạc được với khách</option>
+          <option value="Máy lỗi hoặc giao sai máy" data-fault="1">Máy lỗi hoặc giao sai máy (lỗi của cửa hàng)</option>
+        </select></div>
+      <p class="notice info" id="returnNote"></p>
+      <div class="row">
+        <button class="btn danger">Xác nhận hoàn hàng</button>
+        <button type="button" class="btn outline" onclick="$('returnBox').close()">Đóng</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="../js/common.js?v=1.9.0"></script>
+  <script src="../js/admin.js?v=1.9.0"></script>
   <script>
     let data = { orders: [], sla_minutes: 5 };
     let loadedAt = Date.now();
@@ -78,7 +97,7 @@
         case 'DA_COC':
         case 'DA_THANH_TOAN': return o.claimed_by ? `Chờ ${esc(o.claimed_by)} gọi xác nhận` : 'Chờ Sale nhận xử lý đơn';
         case 'DA_XAC_NHAN': return o.delivery_type === 'PICKUP' ? 'Chờ khách đến quầy, Thu ngân hoàn tất' : 'Chờ Kho đóng gói, bàn giao vận chuyển';
-        case 'DANG_GIAO': return 'Chờ Kho xác nhận giao thành công';
+        case 'DANG_GIAO': return 'Chờ Kho xác nhận giao thành công. Khách không nhận thì bấm "Hoàn hàng"';
         default: return '';
       }
     }
@@ -96,7 +115,8 @@
             <td class="num">${money(o.paid)}</td>
             <td>${esc(o.claimed_by || '')}</td>
             <td class="num">${o.sla_seconds === null ? '' : clock(o.sla_seconds)}</td>
-            <td>${CAN_CANCEL.includes(o.status) ? `<button class="btn small danger" onclick="cancelOrder(${o.id}, '${o.code}')">Hủy đơn</button>` : ''}</td>
+            <td>${CAN_CANCEL.includes(o.status) ? `<button class="btn small danger" onclick="cancelOrder(${o.id}, '${o.code}')">Hủy đơn</button>` : ''}
+                ${o.status === 'DANG_GIAO' ? `<button class="btn small danger" onclick="openReturn(${o.id})">Hoàn hàng</button>` : ''}</td>
           </tr>`).join('');
     }
 
@@ -111,6 +131,37 @@
       const reason = prompt(`Lý do hủy đơn ${code}:`);
       if (reason) act(() => api(`/admin/orders/${id}/cancel`, 'POST', { reason }));
     }
+
+    // ---------------- Hoàn hàng (BR08) ----------------
+    let returning = null;        // đơn đang làm hoàn hàng
+    const isShopFault = () => $('returnReason').selectedOptions[0].dataset.fault === '1';
+
+    function openReturn(id) {
+      returning = data.orders.find((o) => o.id === id);
+      $('returnTitle').textContent = 'Hoàn hàng đơn ' + returning.code;
+      $('returnReason').selectedIndex = 0;
+      showReturnNote();
+      $('returnBox').showModal();
+    }
+
+    // Cho Sale biết trước khách được hoàn bao nhiêu. Máy chủ mới là nơi tính số tiền chính thức (return_order)
+    function showReturnNote() {
+      const fee = returning.delivery_type === 'PROVINCE' && !isShopFault() ? 2 * returning.shipping_fee : 0;
+      $('returnNote').textContent = returning.paid === 0 ? 'Khách chưa trả tiền trước nên không phải hoàn tiền.'
+        : fee > 0 ? `Khách đã trả ${money(returning.paid)}. Đơn đi tỉnh, không do lỗi của cửa hàng nên trừ phí vận chuyển hai chiều ${money(fee)}, còn hoàn ${money(Math.max(0, returning.paid - fee))}.`
+        : `Khách đã trả ${money(returning.paid)} và được hoàn đủ.`;
+    }
+    $('returnReason').addEventListener('change', showReturnNote);
+
+    $('returnForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      $('returnBox').close();
+      act(async () => {
+        const r = await api(`/orders/${returning.id}/returned`, 'POST', { reason: $('returnReason').value, shop_fault: isShopFault() });
+        alert(`Đơn ${returning.code} đã chuyển sang "Hoàn hàng", máy đã cộng lại vào tồn kho.` +
+          (r.refund_amount ? `\nThu ngân cần hoàn cho khách ${money(r.refund_amount)}.` : ''));
+      });
+    });
 
     load();
     setInterval(load, 5000);     // lấy đơn mới mỗi 5 giây

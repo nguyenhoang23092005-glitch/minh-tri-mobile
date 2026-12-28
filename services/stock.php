@@ -66,4 +66,16 @@ function stock_sell($orderId) {
         }
         db_run("UPDATE stock_reservation SET status = 'SOLD' WHERE id = ?", [$row['id']]);
     }
+    // Chốt giá nhập vào từng máy lúc xuất kho (v1.9.0). Sau này Chủ cửa hàng sửa giá nhập cho lô hàng mới
+    // thì lợi nhuận của các đơn đã bán không bị tính lại theo giá mới.
+    db_run('UPDATE order_item i JOIN product_variant v ON v.sku = i.sku SET i.cost_price = v.cost_price WHERE i.order_id = ?', [$orderId]);
+}
+
+// Hoàn hàng: máy đã xuất quay về kho -> cộng lại tồn vật lý
+function stock_return($orderId) {
+    $rows = db_all("SELECT * FROM stock_reservation WHERE order_id = ? AND status = 'SOLD' ORDER BY sku", [$orderId]);
+    foreach ($rows as $row) {
+        db_run('UPDATE product_variant SET stock = stock + ? WHERE sku = ?', [$row['qty'], $row['sku']]);
+        db_run("UPDATE stock_reservation SET status = 'RELEASED' WHERE id = ?", [$row['id']]);
+    }
 }

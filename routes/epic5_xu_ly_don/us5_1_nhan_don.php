@@ -5,15 +5,28 @@
 // GET /admin/orders  - danh sách đơn kèm thời gian chờ để hiển thị SLA
 route('GET', '/admin/orders', function ($req) {
     auth('SALE', 'KHO', 'THUNGAN');
+    $orders = db_all('SELECT * FROM customer_order ORDER BY id DESC LIMIT 200');
+    $oldest = $orders ? end($orders)['id'] : 0;
+
+    // Lấy dòng hàng và tiền đã thu của mọi đơn bằng 2 câu truy vấn rồi ghép lại ở đây (v1.9.0). Trước đây gọi get_order()
+    // cho từng đơn: 200 đơn mất hơn 1.000 câu truy vấn, mà trang Đơn hàng tự tải lại 5 giây một lần.
+    $items = [];
+    $rows = db_all('SELECT id, order_id, sku, product_name, unit_price, imei, warranty_until FROM order_item WHERE order_id >= ? ORDER BY id', [$oldest]);
+    foreach ($rows as $row) $items[$row['order_id']][] = $row;
+    $paid = [];
+    $rows = db_all("SELECT order_id, SUM(COALESCE(received, amount)) AS money FROM payment WHERE status = 'PAID' AND order_id >= ? GROUP BY order_id", [$oldest]);
+    foreach ($rows as $row) $paid[$row['order_id']] = (int) $row['money'];
+
     $list = [];
-    foreach (db_all('SELECT id FROM customer_order ORDER BY id DESC LIMIT 200') as $row) {
-        $o = get_order($row['id']);
+    foreach ($orders as $o) {
+        $money = $paid[$o['id']] ?? 0;
         $waiting = $o['notified_at'] && !$o['called_at'] && in_array($o['status'], ['DA_COC', 'DA_THANH_TOAN'], true);
         $list[] = [
-            'id' => $o['id'], 'code' => $o['code'], 'customer_name' => $o['customer_name'], 'phone' => $o['phone'],
-            'delivery_type' => $o['delivery_type'], 'address' => $o['address'],
-            'status' => $o['status'], 'status_label' => $o['status_label'], 'total' => $o['total'], 'paid' => $o['paid'], 'remaining' => $o['remaining'],
-            'items' => $o['items'], 'claimed_by' => $o['claimed_by'], 'notified_at' => $o['notified_at'], 'called_at' => $o['called_at'],
+            'id' => $o['id'], 'code' => order_code($o['id']), 'customer_name' => $o['customer_name'], 'phone' => $o['phone'],
+            'delivery_type' => $o['delivery_type'], 'address' => $o['address'], 'shipping_fee' => $o['shipping_fee'],
+            'status' => $o['status'], 'status_label' => ORDER_LABEL[$o['status']],
+            'total' => $o['total'], 'paid' => $money, 'remaining' => $o['total'] - $money,
+            'items' => $items[$o['id']] ?? [], 'claimed_by' => $o['claimed_by'], 'notified_at' => $o['notified_at'], 'called_at' => $o['called_at'],
             'created_at' => $o['created_at'],
             'waiting_seconds' => $waiting ? time() - to_time($o['notified_at']) : null,
             'sla_seconds' => $o['called_at'] && $o['notified_at'] ? to_time($o['called_at']) - to_time($o['notified_at']) : null,

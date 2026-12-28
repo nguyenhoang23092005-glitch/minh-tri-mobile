@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bảo hành, sửa chữa - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css?v=1.9.0">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack">
+    <!-- US5.3 (v1.9.0): Kho nhận máy, cập nhật tiến độ. Sale và Thu ngân chỉ xem để trả lời khách -->
+    <form class="panel hidden" id="receiveForm">
+      <h2>Nhận máy của khách</h2>
+      <div class="fields">
+        <div class="field"><label for="imei">IMEI máy</label>
+          <input type="text" id="imei" inputmode="numeric" maxlength="15" pattern="[0-9]{15}" required placeholder="15 chữ số"></div>
+        <div class="field"><label for="issue">Tình trạng khách mô tả</label>
+          <input type="text" id="issue" maxlength="500" required placeholder="Ví dụ: loa ngoài bị rè"></div>
+      </div>
+      <button class="btn">Lập phiếu sửa chữa</button>
+      <div id="message" class="hidden" style="margin-top:12px"></div>
+    </form>
+
+    <section class="panel">
+      <h2>Phiếu sửa chữa</h2>
+      <div class="table-wrap"><table id="list"></table></div>
+    </section>
+  </main>
+
+  <script src="../js/common.js?v=1.9.0"></script>
+  <script src="../js/admin.js?v=1.9.0"></script>
+  <script>
+    const CAN_EDIT = user && ['KHO', 'ADMIN'].includes(user.role);
+    const NEXT_BUTTON = { DANG_XU_LY: 'Bắt đầu xử lý', DA_XONG: 'Đã sửa xong' };
+    const STATUS_COLOR = { TIEP_NHAN: 'warn', DANG_XU_LY: 'info', DA_XONG: 'ok' };
+
+    async function load() {
+      const rows = await api('/admin/repairs');
+      $('list').innerHTML = rows.length === 0
+        ? '<tr><td class="muted">Chưa có phiếu sửa chữa nào.</td></tr>'
+        : '<tr><th>Phiếu</th><th>Máy</th><th>Khách hàng</th><th>Tình trạng</th><th>Tiến độ</th><th></th></tr>' +
+          rows.map((r) => `
+            <tr>
+              <td><b>#${r.id}</b><br><span class="small muted">${time(r.created_at)}</span></td>
+              <td>${esc(r.product_name)}<br><span class="small muted">IMEI ${esc(r.imei)}</span><br>
+                <span class="tag ${r.in_warranty ? 'ok' : 'off'}">${r.in_warranty ? 'Còn bảo hành' : 'Hết hạn, sửa có phí'}</span></td>
+              <td>${esc(r.customer_name)}<br><a href="tel:${esc(r.phone)}">${esc(r.phone)}</a></td>
+              <td>${esc(r.issue)}</td>
+              <td><span class="tag ${STATUS_COLOR[r.status]}">${esc(r.status_label)}</span>${r.note ? '<br><span class="small muted">' + esc(r.note) + '</span>' : ''}</td>
+              <td>${CAN_EDIT && r.next ? `<button class="btn small" onclick="nextStep(${r.id}, '${r.next}')">${NEXT_BUTTON[r.next]}</button>` : ''}</td>
+            </tr>`).join('');
+    }
+
+    function nextStep(id, status) {
+      let note = '';
+      if (status === 'DA_XONG') {
+        note = prompt('Kết quả xử lý (gửi kèm trong tin nhắn báo khách đến nhận máy):');
+        if (!note) return;
+      }
+      act(() => api(`/admin/repairs/${id}`, 'PATCH', { status, note }));
+    }
+
+    $('receiveForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      $('message').classList.remove('hidden');
+      try {
+        const r = await api('/admin/repairs', 'POST', { imei: $('imei').value.trim(), issue: $('issue').value });
+        $('receiveForm').reset();
+        if (r.in_warranty) show('message', 'ok', `Đã lập phiếu #${r.id}. Máy còn hạn bảo hành.`);
+        else show('message', 'warn', `Đã lập phiếu #${r.id}. Máy đã HẾT hạn bảo hành: báo khách là sửa có tính phí.`);
+        load();
+      } catch (err) {
+        show('message', 'bad', err.message);
+      }
+    });
+
+    $('receiveForm').classList.toggle('hidden', !CAN_EDIT);
+    load();
+    setInterval(load, 10000);
+  </script>
+</body>
+</html>

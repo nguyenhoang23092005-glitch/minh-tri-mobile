@@ -1,6 +1,9 @@
 # Ảnh sản phẩm tải lên từ trang quản trị: là dữ liệu của từng máy, không đưa lên GitHub
 public/uploads/products/
 
+# Bản sao lưu CSDL (có số điện thoại khách, mật khẩu đã băm): chỉ nằm trên máy chủ, không đưa lên GitHub
+backup/
+
 # Bản đóng gói và tệp tạm
 *.zip
 *.log

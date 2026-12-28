@@ -102,10 +102,16 @@ route('PATCH', '/installments/applications/:id', function ($req) {
             }
             // Khoản TCTD giải ngân được ghi là một khoản thanh toán của đơn -> Thu ngân chỉ thu phần chênh lệch (BR04)
             $order = get_order($orderId, true);
+            // Trong lúc chờ thẩm định, khách có thể đã hủy đơn hoặc chưa đặt cọc: không ghi giải ngân vào đơn đó (sửa ở v1.9.0)
+            if (!in_array($order['status'], ['DA_COC', 'DA_THANH_TOAN', 'DA_XAC_NHAN'], true)) {
+                throw new AppError(409, 'INVALID_STATE', "Đơn {$order['code']} đang ở trạng thái \"{$order['status_label']}\" nên không duyệt hồ sơ được. "
+                    . 'Hãy từ chối hồ sơ này và hướng dẫn khách đăng ký lại');
+            }
             $amount = min($app['loan_amount'], $order['remaining']);          // không giải ngân vượt số còn thiếu
             if ($amount > 0) {
-                db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at) VALUES (?, 'INSTALLMENT', ?, 'PAID', ?, ?)",
-                    [$orderId, $amount, $app['creditor_code'], now()]);
+                db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at, paid_at) VALUES (?, 'INSTALLMENT', ?, 'PAID', ?, ?, ?)",
+                    [$orderId, $amount, $app['creditor_code'], now(), now()]);
+                cancel_pending_qr($orderId);
             }
         }
         db_run('UPDATE installment_application SET status = ?, order_id = ? WHERE id = ?', [$status, $orderId, $app['id']]);

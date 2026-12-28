@@ -72,16 +72,17 @@ route('GET', '/admin/products', function ($req) {
 // Tài khoản khác ADMIN gọi vào sẽ nhận lỗi 403 từ hàm auth() (AC6.1.1)
 route('GET', '/admin/reports/profit', function ($req) {
     auth('ADMIN');
-    $row = db_one("SELECT COUNT(DISTINCT o.id) AS orders,
-                          COALESCE(SUM(i.unit_price), 0) AS revenue,
-                          COALESCE(SUM(v.cost_price), 0) AS cost
-                   FROM order_item i
-                   JOIN customer_order o ON o.id = i.order_id
-                   JOIN product_variant v ON v.sku = i.sku
+    // Giá vốn là giá nhập đã chốt lúc xuất kho (order_item.cost_price, sửa ở v1.9.0). Chỉ khi máy được bán bằng bản cũ,
+    // chưa có giá chốt, mới lấy giá nhập hiện tại của sản phẩm.
+    $row = db_one("SELECT COALESCE(SUM(i.unit_price), 0) AS revenue, COALESCE(SUM(COALESCE(i.cost_price, v.cost_price)), 0) AS cost
+                   FROM order_item i JOIN customer_order o ON o.id = i.order_id JOIN product_variant v ON v.sku = i.sku
                    WHERE o.status = 'HOAN_TAT'");
+    $orders = db_one("SELECT COUNT(*) AS n, COALESCE(SUM(discount), 0) AS discount FROM customer_order WHERE status = 'HOAN_TAT'");
     $revenue = (int) $row['revenue'];          // SUM() của MySQL trả về kiểu DECIMAL (chuỗi) nên đổi về số nguyên
     $cost = (int) $row['cost'];
-    return ['orders' => (int) $row['orders'], 'revenue' => $revenue, 'cost' => $cost, 'gross_profit' => $revenue - $cost];
+    $discount = (int) $orders['discount'];     // voucher làm giảm số tiền thực thu nên cũng trừ vào lợi nhuận
+    return ['orders' => $orders['n'], 'revenue' => $revenue, 'discount' => $discount, 'cost' => $cost,
+            'gross_profit' => $revenue - $discount - $cost];
 });
 
 // GET /admin/audit-logs  - nhật ký thao tác (FR83). Không có API sửa/xóa nhật ký.

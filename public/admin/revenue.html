@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doanh thu - Quản trị Minh Trí Mobile</title>
+  <link rel="stylesheet" href="../css/style.css?v=1.9.0">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack">
+    <!-- US6.2 (v1.9.0): báo cáo doanh thu, chỉ Chủ cửa hàng xem (FR84, BR06) -->
+    <form class="panel" id="filterForm">
+      <div class="row spread">
+        <h2 style="margin:0">Báo cáo doanh thu</h2>
+        <button type="button" class="btn small outline" id="exportButton" onclick="exportExcel()" disabled>Xuất Excel</button>
+      </div>
+      <div class="row" style="margin:14px 0">
+        <button type="button" class="btn small outline" onclick="pickRange('today')">Hôm nay</button>
+        <button type="button" class="btn small outline" onclick="pickRange('week')">7 ngày qua</button>
+        <button type="button" class="btn small outline" onclick="pickRange('month')">Tháng này</button>
+        <button type="button" class="btn small outline" onclick="pickRange('lastMonth')">Tháng trước</button>
+      </div>
+      <div class="report-filter">
+        <div class="field"><label for="from">Từ ngày</label><input type="date" id="from" required></div>
+        <div class="field"><label for="to">Đến ngày</label><input type="date" id="to" required></div>
+        <div class="field"><label for="groupBy">Gộp theo</label>
+          <select id="groupBy"><option value="day">Ngày</option><option value="week">Tuần</option><option value="month">Tháng</option></select></div>
+        <div class="field"><button class="btn">Xem báo cáo</button></div>
+      </div>
+    </form>
+
+    <div id="message" class="hidden"></div>
+
+    <div id="report" class="stack hidden">
+      <section class="panel">
+        <div class="stats" id="stats"></div>
+        <p class="small muted" style="margin:14px 0 0">Doanh thu thực thu chỉ gồm các khoản đã được ngân hàng hoặc Thu ngân xác nhận, tính vào ngày tiền về.
+          Tiền đã hoàn cho khách ghi riêng, chưa trừ vào doanh thu.</p>
+      </section>
+
+      <section class="panel">
+        <h2 id="chartTitle"></h2>
+        <div class="chart" id="chart"></div>
+        <div class="row spread small muted" id="chartAxis"></div>
+        <details style="margin-top:12px"><summary class="small">Xem bảng số liệu</summary>
+          <div class="table-wrap"><table id="periodTable"></table></div></details>
+      </section>
+
+      <div class="two">
+        <section class="panel">
+          <h2>Máy bán chạy</h2>
+          <div class="table-wrap"><table id="topTable"></table></div>
+        </section>
+        <section class="panel">
+          <h2>Theo kênh bán</h2>
+          <div class="sum nums" id="channels"></div>
+          <h2 style="margin-top:20px">Theo cách thanh toán</h2>
+          <div class="sum nums" id="methods"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="../js/common.js?v=1.9.0"></script>
+  <script src="../js/admin.js?v=1.9.0"></script>
+  <script>
+    let report = null;           // báo cáo đang hiện, dùng lại khi xuất Excel
+    const PERIOD_NAME = { day: 'ngày', week: 'tuần', month: 'tháng' };
+    const CHANNEL_NAME = { ONLINE: 'Đặt trên Website', QUAY: 'Bán tại quầy' };
+
+    // ---------------- Chọn khoảng thời gian ----------------
+    // Ngày hôm nay theo giờ Việt Nam, dạng 2026-12-28 (định dạng ngày của Thụy Điển trùng với dạng này)
+    const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
+    function addDays(ymd, days) {
+      const d = new Date(ymd + 'T00:00:00Z');
+      d.setUTCDate(d.getUTCDate() + days);
+      return d.toISOString().slice(0, 10);
+    }
+    const firstOfMonth = (ymd) => ymd.slice(0, 8) + '01';
+
+    function pickRange(name) {
+      let from = today();
+      let to = today();
+      if (name === 'week') from = addDays(to, -6);
+      if (name === 'month') from = firstOfMonth(to);
+      if (name === 'lastMonth') {
+        to = addDays(firstOfMonth(to), -1);          // ngày cuối của tháng trước
+        from = firstOfMonth(to);
+      }
+      $('from').value = from;
+      $('to').value = to;
+      $('groupBy').value = 'day';
+      load();
+    }
+
+    // ---------------- Tải và hiển thị ----------------
+    async function load() {
+      $('message').classList.add('hidden');
+      try {
+        report = await api(`/admin/reports/revenue?from=${$('from').value}&to=${$('to').value}&group_by=${$('groupBy').value}`);
+      } catch (err) {
+        $('report').classList.add('hidden');
+        $('exportButton').disabled = true;
+        $('message').classList.remove('hidden');
+        return show('message', 'bad', err.message);
+      }
+      const empty = report.orders === 0 && report.collected === 0 && report.completed === 0;
+      $('report').classList.toggle('hidden', empty);
+      $('exportButton').disabled = empty;
+      if (empty) {
+        $('message').classList.remove('hidden');
+        return show('message', 'info', 'Chưa có dữ liệu trong khoảng thời gian đã chọn.');
+      }
+      drawStats();
+      drawChart();
+      drawTables();
+    }
+
+    function drawStats() {
+      const r = report;
+      const item = (label, value) => `<div><span class="small muted">${label}</span><b>${value}</b></div>`;
+      $('stats').innerHTML =
+        `<div class="main"><span class="small muted">Doanh thu thực thu</span><b>${money(r.collected)}</b></div>` +
+        item('Đã hoàn cho khách', money(r.refunded)) + item('Còn phải thu', money(r.remaining)) +
+        item('Đơn đặt mới', r.orders) + item('Đơn hoàn tất', r.completed) +
+        item('Đơn hủy', r.cancelled) + item('Đơn hoàn hàng', r.returned);
+    }
+
+    // '2026-12-28' -> '28/12'; tuần ghi "tuần từ 28/12"; tháng '2026-12' -> '12/2026'
+    function periodLabel(period) {
+      if (report.group_by === 'month') return period.split('-').reverse().join('/');
+      const short = period.slice(8) + '/' + period.slice(5, 7);
+      return report.group_by === 'week' ? 'tuần từ ' + short : short;
+    }
+
+    // Biểu đồ cột vẽ bằng CSS: cột cao nhất ứng với kỳ thu nhiều tiền nhất, rê chuột (hoặc Tab) vào cột để xem số tiền
+    function drawChart() {
+      const rows = report.by_period;
+      const max = Math.max(1, ...rows.map((p) => p.amount));
+      $('chartTitle').textContent = 'Tiền thu theo ' + PERIOD_NAME[report.group_by];
+      $('chart').innerHTML = `<span class="top small muted">${money(max === 1 ? 0 : max)}</span>` + rows.map((p) => `
+        <div class="col" tabindex="0"><i style="height:${p.amount / max * 100}%"></i>
+          <span class="tip">${periodLabel(p.period)}<b>${money(p.amount)}</b></span></div>`).join('');
+      $('chartAxis').innerHTML = `<span>${periodLabel(rows[0].period)}</span>` +
+        (rows.length > 1 ? `<span>${periodLabel(rows[rows.length - 1].period)}</span>` : '');
+      $('periodTable').innerHTML = `<tr><th>Thời gian</th><th class="num">Tiền thu</th></tr>` +
+        rows.map((p) => `<tr><td>${periodLabel(p.period)}</td><td class="num">${money(p.amount)}</td></tr>`).join('');
+    }
+
+    function drawTables() {
+      const lines = (values, names) => Object.keys(names).map((k) => `<span>${names[k]}</span><span class="price">${money(values[k])}</span>`).join('');
+      $('channels').innerHTML = lines(report.by_channel, CHANNEL_NAME);
+      $('methods').innerHTML = lines(report.by_method, PAY_METHOD);
+      $('topTable').innerHTML = report.top_products.length === 0
+        ? '<tr><td class="muted">Chưa có đơn hoàn tất trong khoảng thời gian này.</td></tr>'
+        : '<tr><th>Sản phẩm</th><th class="num">Số máy</th><th class="num">Tiền hàng</th></tr>' +
+          report.top_products.map((p) => `<tr><td>${esc(p.product_name)}</td><td class="num">${p.sold}</td><td class="num">${money(p.revenue)}</td></tr>`).join('');
+    }
+
+    // ---------------- Xuất Excel ----------------
+    // Tệp .csv mã hóa UTF-16, các cột cách nhau bằng dấu Tab: Excel mở là chia đúng cột và không lỗi chữ tiếng Việt,
+    // dù máy đang đặt dấu ngăn cách là phẩy hay chấm phẩy. Ngày ghi dạng 2026-12-28 để Excel không đảo ngày và tháng.
+    function exportExcel() {
+      const r = report;
+      const rows = [
+        ['Báo cáo doanh thu Minh Trí Mobile'], ['Từ ngày', r.from, 'đến ngày', r.to], [],
+        ['Doanh thu thực thu', r.collected], ['Đã hoàn cho khách', r.refunded], ['Còn phải thu', r.remaining],
+        ['Đơn đặt mới', r.orders], ['Đơn hoàn tất', r.completed], ['Đơn hủy', r.cancelled], ['Đơn hoàn hàng', r.returned], [],
+        ['Kênh bán', 'Tiền thu'], ...Object.keys(CHANNEL_NAME).map((k) => [CHANNEL_NAME[k], r.by_channel[k]]), [],
+        ['Cách thanh toán', 'Tiền thu'], ...Object.keys(PAY_METHOD).map((k) => [PAY_METHOD[k], r.by_method[k]]), [],
+        ['Thời gian', 'Tiền thu'], ...r.by_period.map((p) => [p.period, p.amount]), [],
+        ['Sản phẩm', 'Số máy', 'Tiền hàng'], ...r.top_products.map((p) => [p.product_name, p.sold, p.revenue])
+      ];
+      const text = '\ufeff' + rows.map((row) => row.join('\t')).join('\r\n');
+      const bytes = Uint16Array.from(text, (c) => c.charCodeAt(0));
+      saveFile(new Blob([bytes], { type: 'text/csv;charset=utf-16le' }), `doanh-thu-${r.from}-den-${r.to}.csv`);
+    }
+
+    $('filterForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      load();
+    });
+    pickRange('month');
+  </script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 <?php
 // EPIC 5 - US5.2: Kho đóng gói, gán IMEI, video và bàn giao vận chuyển - mức cơ bản (FR69-FR72, BR01)
+// Hoàn hàng khi khách không nhận (BR08, BR11) làm ở cuối file này từ v1.9.0.
 
 // POST /orders/:id/shipments  { imeis: [...], packing_video_url, carrier, tracking_no }
 route('POST', '/orders/:id/shipments', function ($req) {
@@ -15,7 +16,7 @@ route('POST', '/orders/:id/shipments', function ($req) {
 
         if ($order['delivery_type'] === 'PICKUP') throw new AppError(409, 'INVALID_STATE', 'Đơn nhận tại cửa hàng do Thu ngân hoàn tất');
         // BR01: phải có IMEI của từng máy và video đóng gói trước khi tạo vận đơn
-        if (!valid_imeis($imeis, $order)) throw new AppError(400, 'VALIDATION_ERROR', 'Cần nhập IMEI 15 chữ số cho từng máy trong đơn');
+        check_imeis($imeis, $order);
         if ($video === '') throw new AppError(400, 'VALIDATION_ERROR', 'Cần đính kèm link video đóng gói (BR01)');
         if ($carrier === '' || $trackingNo === '') throw new AppError(400, 'VALIDATION_ERROR', 'Cần chọn đơn vị vận chuyển và nhập mã vận đơn');
 
@@ -43,8 +44,8 @@ route('POST', '/orders/:id/delivered', function ($req) {
         if ($order['status'] !== 'DANG_GIAO') throw new AppError(409, 'INVALID_STATE', 'Chỉ xác nhận giao thành công cho đơn đang giao');
         change_status($order['id'], 'HOAN_TAT', $user['username'], 'Giao thành công, đã đồng kiểm');
         if ($order['remaining'] > 0) {
-            db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at) VALUES (?, 'COD', ?, 'PAID', ?, ?)",
-                [$order['id'], $order['remaining'], 'Thu hộ COD', now()]);
+            db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at, paid_at) VALUES (?, 'COD', ?, 'PAID', ?, ?, ?)",
+                [$order['id'], $order['remaining'], 'Thu hộ COD', now(), now()]);
         }
         activate_warranty($order['id']);
         return $order;
@@ -53,4 +54,15 @@ route('POST', '/orders/:id/delivered', function ($req) {
     notify('ZALO', $order['phone'], "Minh Trí Mobile: đơn {$order['code']} đã giao thành công" .
         ($order['remaining'] > 0 ? ', thu hộ ' . vnd($order['remaining']) . '.' : '.') . ' Cảm ơn bạn đã mua hàng.');
     return ['ok' => true, 'status' => 'HOAN_TAT'];
+});
+
+// POST /orders/:id/returned  { reason, shop_fault: true | false }  - khách không nhận, máy đã về lại cửa hàng
+// Theo BR08, đơn đã xuất kho chỉ do Sale hoặc Chủ cửa hàng xử lý hoàn hàng.
+route('POST', '/orders/:id/returned', function ($req) {
+    $user = auth('SALE');
+    $reason = limit(trim(str($req['body'], 'reason')), 200, 'Lý do hoàn hàng');
+    if ($reason === '') throw new AppError(400, 'VALIDATION_ERROR', 'Vui lòng chọn lý do hoàn hàng');
+    $shopFault = !empty($req['body']['shop_fault']);
+    $refund = return_order(parse_code($req['params']['id']), $user['username'], $reason, $shopFault);
+    return ['status' => 'HOAN_HANG', 'refund_amount' => $refund];
 });
