@@ -367,9 +367,11 @@ function main($config) {
     check('FR21     Sale không được sửa lãi suất (403)', $r['status'] === 403);
 
     // ---- US2.3 / AC2.3.1 ----
-    $applyInput = ['sku' => 'S24U-256-XAM', 'name' => 'Khách Trả Góp', 'phone' => '0904444444', 'cccd' => '012345678901', 'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6, 'call_time' => '9h-11h'];
+    $applyInput = ['sku' => 'S24U-256-XAM', 'name' => 'Khách Trả Góp', 'phone' => '0904444444', 'cccd' => '012345678901', 'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6, 'call_time' => '9h-11h', 'consent' => true];
     $r = post('/installments/applications', ['cccd' => '123'] + $applyInput);
     check('US2.3    Số CCCD sai định dạng bị từ chối (400)', $r['status'] === 400);
+    $r = post('/installments/applications', ['consent' => false] + $applyInput);
+    check('R07      Khách chưa đồng ý chuyển thông tin cá nhân cho TCTD thì không nhận hồ sơ (400)', $r['status'] === 400);
     $app1 = post('/installments/applications', $applyInput);
     $appId = $app1['data']['application_id'];
     check('AC2.3.1  Gửi hồ sơ -> trạng thái "Chờ thẩm định"', $app1['status'] === 201 && $app1['data']['status'] === 'PENDING' && $app1['data']['loan_amount'] === 16800000);
@@ -391,7 +393,7 @@ function main($config) {
     $orderF = order_and_pay(['items' => [['sku' => 'IP15PM-256-TD-LN', 'qty' => 1]], 'customer_name' => 'Khách F', 'phone' => '0900000007', 'delivery_type' => 'PICKUP']);
     post("/orders/{$orderF['order_id']}/claim", [], $sale1);
     post("/orders/{$orderF['order_id']}/called", [], $sale1);
-    $appF = post('/installments/applications', ['sku' => 'IP15PM-256-TD-LN', 'name' => 'Khách F', 'phone' => '0900000007', 'cccd' => '098765432109', 'creditor' => 'HOMECREDIT', 'down_pct' => 30, 'term' => 12, 'order_code' => $orderF['order_code']]);
+    $appF = post('/installments/applications', ['sku' => 'IP15PM-256-TD-LN', 'name' => 'Khách F', 'phone' => '0900000007', 'cccd' => '098765432109', 'creditor' => 'HOMECREDIT', 'down_pct' => 30, 'term' => 12, 'order_code' => $orderF['order_code'], 'consent' => true]);
     call('PATCH', "/installments/applications/{$appF['data']['application_id']}", ['status' => 'APPROVED'], $sale1);
     $r = get('/cashier/orders?q=0900000007', $cashier)['data'][0];
     check('AC3.3.1  Nhập SĐT -> 20.000.000 - cọc 1.000.000 - giải ngân 14.000.000 = còn thu 5.000.000đ',
@@ -669,7 +671,7 @@ function main($config) {
     $order = post('/orders', $orderInput);
     $sourcing = post('/sourcing-requests', ['sku' => 'PX9P-128-TRANG', 'name' => 'Khách Mới', 'phone' => '0900000078']);
     $apply = post('/installments/applications', ['sku' => 'PX9P-128-TRANG', 'name' => 'Khách Mới', 'phone' => '0900000078', 'cccd' => '012345678999',
-        'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6]);
+        'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6, 'consent' => true]);
     check('SP07     Ngừng kinh doanh (Marketing -> 403): gỡ khỏi Website, khách không đặt, không gửi tìm hàng, trả góp mới được',
         $r1['status'] === 403 && $r['status'] === 200 && !in_array($pid, array_column(get('/products')['data'], 'id'), true)
         && get("/products/$pid")['status'] === 404 && $quote['status'] === 400 && $order['status'] === 400
@@ -1148,7 +1150,7 @@ function main_v190($config, $pdo) {
     $apply = function ($phone) use ($sku) {
         $order = order_and_pay(['items' => [['sku' => $sku, 'qty' => 1]], 'customer_name' => 'Khách Góp', 'phone' => $phone, 'delivery_type' => 'PICKUP']);
         $app = post('/installments/applications', ['sku' => $sku, 'name' => 'Khách Góp', 'phone' => $phone, 'cccd' => '001203004567', 'creditor' => 'HOMECREDIT', 'down_pct' => 30,
-            'term' => 6, 'order_code' => $order['order_code']])['data'];
+            'term' => 6, 'order_code' => $order['order_code'], 'consent' => true])['data'];
         return [$order, $app];
     };
     list($o3, $app3) = $apply('0900000913');

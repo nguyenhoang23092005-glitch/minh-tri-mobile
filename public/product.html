@@ -96,6 +96,9 @@
             <select id="aCall"><option>Giờ hành chính</option><option>9h - 11h</option><option>14h - 17h</option><option>Sau 18h</option></select>
           </div>
         </div>
+        <!-- R07: số CCCD là thông tin cá nhân, chỉ chuyển cho công ty tài chính khi khách đồng ý -->
+        <label class="check field"><input type="checkbox" id="aConsent" required>
+          <span>Tôi đồng ý cho Minh Trí Mobile gửi họ tên, số điện thoại và số CCCD của tôi cho công ty tài chính đã chọn để thẩm định hồ sơ.</span></label>
         <p class="small muted" id="applyOrder"></p>
         <button class="btn">Gửi hồ sơ sang tổ chức tín dụng</button>
       </form>
@@ -369,7 +372,8 @@
       try {
         const r = await api('/installments/applications', 'POST', {
           sku, name: $('aName').value, phone: $('aPhone').value, cccd: $('aCccd').value, call_time: $('aCall').value,
-          creditor, down_pct: Number($('down').value), term: Number($('term').value), order_code: orderCode || undefined
+          creditor, down_pct: Number($('down').value), term: Number($('term').value), order_code: orderCode || undefined,
+          consent: $('aConsent').checked
         });
         $('applyForm').classList.add('hidden');
         show('applyMessage', 'ok', `Đã gửi hồ sơ số ${r.application_id} sang tổ chức tín dụng. Trạng thái: chờ thẩm định. Nhân viên sẽ gọi cho bạn trong 5 đến 15 phút.`);

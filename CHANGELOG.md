@@ -18,6 +18,7 @@ Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứ
 - Duyệt được hồ sơ trả góp của đơn đã hủy, làm khoản giải ngân ghi vào đơn không còn hiệu lực. Nay báo lỗi 409; hủy đơn đã duyệt trả góp thì bỏ khoản giải ngân và báo TCTD dừng hồ sơ.
 - Một IMEI bán được cho hai khách. Nay IMEI trùng bị từ chối, trừ máy của đơn hoàn hàng.
 - Nhập sai OTP tra cứu đơn bao nhiêu lần cũng được. Nay sai 5 lần thì khóa 15 phút (thiết kế UC11), mỗi số nhận tối đa 5 mã trong 15 phút; mỗi số gửi tối đa 5 yêu cầu tìm hàng trong 24 giờ (R10).
+- Biểu mẫu trả góp gửi số CCCD cho công ty tài chính mà chưa hỏi khách. Nay khách phải tích đồng ý, máy chủ cũng kiểm tra (R07).
 - Import lại `minhtri_mobile.sql` lần thứ hai báo lỗi "Table 'product_image' already exists".
 - Lỗi khi không ghi được tệp ảnh hoặc tạo thư mục chỉ hiện "Lỗi hệ thống"; nay hiện đúng câu hướng dẫn.
 
@@ -28,7 +29,7 @@ Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứ
 - CSDL: cột mới `customer_order.channel`, `order_item.cost_price`, `payment.paid_at`, `job_state.backup_day`; bảng mới `app_log`, `repair_ticket`. CSDL của bản cũ tự nâng cấp ở lần mở web đầu tiên, dữ liệu giữ nguyên.
 - README bỏ liên kết tới `CONTRIBUTING.md` (tệp đã xóa khỏi kho mã nguồn), thêm mục 10 về vận hành.
 
-Kiểm thử: thêm `tests/test_unit.php` (63 phép kiểm đơn vị); `tests/test_ac.php` thêm 41 phép kiểm (tổng 216). GitHub Actions chạy cả hai.
+Kiểm thử: thêm `tests/test_unit.php` (63 phép kiểm đơn vị); `tests/test_ac.php` thêm 42 phép kiểm (tổng 217). GitHub Actions chạy cả hai.
 
 ## v1.8.2 – Trang Sản phẩm gọn hơn, có ô tìm kiếm
 
