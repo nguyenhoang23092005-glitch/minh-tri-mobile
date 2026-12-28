@@ -19,6 +19,7 @@ Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứ
 - Một IMEI bán được cho hai khách. Nay IMEI trùng bị từ chối, trừ máy của đơn hoàn hàng.
 - Nhập sai OTP tra cứu đơn bao nhiêu lần cũng được. Nay sai 5 lần thì khóa 15 phút (thiết kế UC11), mỗi số nhận tối đa 5 mã trong 15 phút; mỗi số gửi tối đa 5 yêu cầu tìm hàng trong 24 giờ (R10).
 - Biểu mẫu trả góp gửi số CCCD cho công ty tài chính mà chưa hỏi khách. Nay khách phải tích đồng ý, máy chủ cũng kiểm tra (R07).
+- Hạn bảo hành đếm theo ngày UTC nên máy giao trước 7 giờ sáng bị thiếu một ngày. Nay đếm theo ngày của Việt Nam.
 - Import lại `minhtri_mobile.sql` lần thứ hai báo lỗi "Table 'product_image' already exists".
 - Lỗi khi không ghi được tệp ảnh hoặc tạo thư mục chỉ hiện "Lỗi hệ thống"; nay hiện đúng câu hướng dẫn.
 

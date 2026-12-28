@@ -1196,7 +1196,7 @@ function main_v190($config, $pdo) {
     $r = get("/warranty?imei=$imei");
     check('AC5.3.1  Tra bằng IMEI -> tên máy, ngày nhận, hạn bảo hành 12 tháng, còn hạn',
         $r['status'] === 200 && count($r['data']) === 1 && $r['data'][0]['valid'] === true && strpos($r['data'][0]['product_name'], 'Xiaomi 14') !== false
-        && $r['data'][0]['warranty_until'] === gmdate('Y-m-d', strtotime('+12 months')));
+        && $r['data'][0]['warranty_until'] === date('Y-m-d', strtotime(gmdate('Y-m-d', time() + 7 * 3600) . ' +12 months')));
     check('AC5.3.1  Kết quả tra bằng IMEI không lộ tên và số điện thoại khách', strpos(json_encode($r['data'], JSON_UNESCAPED_UNICODE), $phone) === false
         && strpos(json_encode($r['data'], JSON_UNESCAPED_UNICODE), 'Khách Quầy') === false);
     check('AC5.3.1  IMEI thiếu số -> 400, IMEI không do cửa hàng bán -> 404', get('/warranty?imei=12345')['status'] === 400 && get('/warranty?imei=999999999999999')['status'] === 404);

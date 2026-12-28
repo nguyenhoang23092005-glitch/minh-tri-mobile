@@ -272,8 +272,8 @@ function check_imeis($imeis, $order) {
     }
 }
 
-// FR51: kích hoạt bảo hành khi máy được giao cho khách
+// FR51: kích hoạt bảo hành khi máy được giao cho khách, đếm từ ngày giao theo giờ Việt Nam
 function activate_warranty($orderId) {
-    $until = gmdate('Y-m-d', strtotime('+' . config('WARRANTY_MONTHS') . ' months'));
+    $until = date('Y-m-d', strtotime(vn_day(now()) . ' +' . config('WARRANTY_MONTHS') . ' months'));
     db_run('UPDATE order_item SET warranty_until = ? WHERE order_id = ?', [$until, $orderId]);
 }
