@@ -2,6 +2,34 @@
 
 Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứng với Increment của một Sprint.
 
+## v1.9.0 – Hoàn hàng, bảo hành, báo cáo doanh thu, vận hành; sửa các lỗi về tiền
+
+**Chức năng mới**
+
+- **Hoàn hàng (BR08, BR11):** đơn đang giao mà khách không nhận, Sale hoặc Chủ cửa hàng bấm "Hoàn hàng" ở trang Đơn hàng. Máy được cộng lại vào tồn kho, Thu ngân có yêu cầu hoàn tiền. Đơn đi tỉnh không do lỗi của cửa hàng bị trừ phí vận chuyển hai chiều; do lỗi của cửa hàng thì hoàn đủ. API: `POST /orders/:id/returned`.
+- **Tra cứu bảo hành (US5.3, FR74–FR78):** trang `warranty.html`, tra bằng IMEI hoặc bằng số điện thoại kèm OTP. Trang quản trị "Bảo hành": Kho lập phiếu sửa chữa và chuyển từng bước, khách thấy tiến độ và nhận tin nhắn khi xong.
+- **Báo cáo doanh thu (US6.2, FR84):** trang "Doanh thu" của Chủ cửa hàng: chọn khoảng thời gian, gộp theo ngày, tuần, tháng; doanh thu thực thu, còn phải thu, đã hoàn, số đơn hủy và hoàn hàng, theo kênh bán, theo cách thanh toán, máy bán chạy; xuất Excel.
+- **Vận hành (NFR04, NFR06):** `GET /health`; tự sao lưu CSDL mỗi ngày, giữ 7 bản, tải về được; `php database/restore.php` để phục hồi; nhật ký hệ thống mức INFO, WARN, ERROR; trang Tổng quan nhắc các cấu hình chỉ hợp khi demo.
+
+**Sửa lỗi**
+
+- Lợi nhuận gộp của đơn đã bán bị tính lại theo giá nhập mới mỗi khi Chủ cửa hàng sửa giá nhập. Nay giá nhập được chốt vào từng máy lúc xuất kho; lợi nhuận cũng trừ phần giảm giá voucher.
+- Thu ngân hiện mã QR rồi khách trả tiền mặt: mã QR cũ vẫn nhận được tiền nên có thể thu hai lần. Nay thu tiền mặt, quẹt thẻ hoặc TCTD giải ngân thì mã đang chờ hết hiệu lực.
+- Duyệt được hồ sơ trả góp của đơn đã hủy, làm khoản giải ngân ghi vào đơn không còn hiệu lực. Nay báo lỗi 409; hủy đơn đã duyệt trả góp thì bỏ khoản giải ngân và báo TCTD dừng hồ sơ.
+- Một IMEI bán được cho hai khách. Nay IMEI trùng bị từ chối, trừ máy của đơn hoàn hàng.
+- Nhập sai OTP tra cứu đơn bao nhiêu lần cũng được. Nay sai 5 lần thì khóa 15 phút (thiết kế UC11), mỗi số nhận tối đa 5 mã trong 15 phút; mỗi số gửi tối đa 5 yêu cầu tìm hàng trong 24 giờ (R10).
+- Import lại `minhtri_mobile.sql` lần thứ hai báo lỗi "Table 'product_image' already exists".
+- Lỗi khi không ghi được tệp ảnh hoặc tạo thư mục chỉ hiện "Lỗi hệ thống"; nay hiện đúng câu hướng dẫn.
+
+**Cải tiến**
+
+- Danh sách đơn hàng: 200 đơn cần hơn 1.000 câu truy vấn, nay còn 3 câu.
+- Mã OTP tách riêng `services/order_otp.php`; phần chung của hủy đơn và hoàn hàng gom vào `refund_order()`.
+- CSDL: cột mới `customer_order.channel`, `order_item.cost_price`, `payment.paid_at`, `job_state.backup_day`; bảng mới `app_log`, `repair_ticket`. CSDL của bản cũ tự nâng cấp ở lần mở web đầu tiên, dữ liệu giữ nguyên.
+- README bỏ liên kết tới `CONTRIBUTING.md` (tệp đã xóa khỏi kho mã nguồn), thêm mục 10 về vận hành.
+
+Kiểm thử: thêm `tests/test_unit.php` (63 phép kiểm đơn vị); `tests/test_ac.php` thêm 41 phép kiểm (tổng 216). GitHub Actions chạy cả hai.
+
 ## v1.8.2 – Trang Sản phẩm gọn hơn, có ô tìm kiếm
 
 - **Ô tìm kiếm** thay cho dòng giới thiệu ở đầu trang Sản phẩm (quản trị): gõ hãng, dòng máy, mã SKU, màu hoặc dung lượng, không cần dấu. Vai trò khác Chủ cửa hàng vẫn thấy lời nhắc giá và tồn kho chỉ đọc.
