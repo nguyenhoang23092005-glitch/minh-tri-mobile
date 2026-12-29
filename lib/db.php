@@ -66,6 +66,71 @@ function db_install($dropFirst) {
     return $pdo;
 }
 
+// Thêm một cột nếu bảng chưa có cột đó
+function add_column($table, $column, $definition) {
+    if (!db()->query("SHOW COLUMNS FROM $table LIKE '$column'")->fetch()) {
+        db()->exec("ALTER TABLE $table ADD COLUMN $column $definition");
+    }
+}
+
+// CSDL tạo từ bản trước v1.9.0 được tự nâng cấp: thêm cột, thêm bảng, dữ liệu cũ giữ nguyên, không phải nạp lại file .sql.
+// Bảng repair_ticket được tạo sau cùng nên "đã có bảng này" nghĩa là CSDL đã đủ.
+// ALTER/CREATE tự kết thúc transaction đang mở, vì vậy hàm này được gọi ở đầu mỗi yêu cầu, trước mọi transaction.
+function upgrade_database() {
+    $upgraded = function () {
+        return db()->query("SHOW TABLES LIKE 'repair_ticket'")->fetch() !== false;
+    };
+    if ($upgraded()) return;
+
+    db()->query("SELECT GET_LOCK('minhtri_mobile_upgrade', 30)")->fetch();      // hai người mở web cùng lúc thì chỉ một yêu cầu nâng cấp
+    if (!$upgraded()) {
+        // Kênh bán: đơn cũ nhận ra "bán tại quầy" qua ghi chú ở dòng lịch sử đầu tiên
+        add_column('customer_order', 'channel', "VARCHAR(10) NOT NULL DEFAULT 'ONLINE'");
+        db()->exec("UPDATE customer_order o JOIN order_status_history h ON h.order_id = o.id AND h.from_status IS NULL
+                    SET o.channel = 'QUAY' WHERE h.note = 'Bán trực tiếp tại quầy'");
+
+        // Giá nhập lúc xuất kho: máy đã bán trước đây lấy giá nhập hiện tại (không còn nguồn nào khác)
+        add_column('order_item', 'cost_price', 'INT NULL');
+        db()->exec("UPDATE order_item i JOIN customer_order o ON o.id = i.order_id JOIN product_variant v ON v.sku = i.sku
+                    SET i.cost_price = v.cost_price WHERE o.status IN ('DANG_GIAO', 'HOAN_TAT')");
+
+        // Tra cứu bảo hành và kiểm tra IMEI trùng đều tìm theo cột này
+        if (!db()->query("SHOW INDEX FROM order_item WHERE Key_name = 'idx_item_imei'")->fetch()) {
+            db()->exec('ALTER TABLE order_item ADD INDEX idx_item_imei (imei)');
+        }
+
+        // Thời điểm tiền về: khoản cũ lấy thời điểm tạo khoản thanh toán (mã QR chỉ sống 15 phút nên gần như bằng nhau)
+        add_column('payment', 'paid_at', 'DATETIME NULL');
+        db()->exec("UPDATE payment SET paid_at = created_at WHERE status = 'PAID'");
+        // Bản cũ có lỗi duyệt được hồ sơ trả góp của đơn đã hủy: khoản giải ngân đó không phải tiền đã thu
+        db()->exec("UPDATE payment p JOIN customer_order o ON o.id = p.order_id SET p.status = 'EXPIRED'
+                    WHERE p.method = 'INSTALLMENT' AND p.status = 'PAID' AND o.status = 'DA_HUY'");
+
+        add_column('job_state', 'backup_day', 'DATE NULL');
+        db()->exec("CREATE TABLE IF NOT EXISTS app_log (
+            id      INT AUTO_INCREMENT PRIMARY KEY,
+            level   VARCHAR(10) NOT NULL,
+            message TEXT        NOT NULL,
+            ts      DATETIME    NOT NULL,
+            KEY idx_app_log_ts (ts)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        db()->exec("CREATE TABLE IF NOT EXISTS repair_ticket (
+            id            INT AUTO_INCREMENT PRIMARY KEY,
+            order_item_id INT          NOT NULL,
+            issue         VARCHAR(500) NOT NULL,
+            in_warranty   TINYINT(1)   NOT NULL,
+            status        VARCHAR(20)  NOT NULL,
+            note          VARCHAR(500) NOT NULL DEFAULT '',
+            created_by    VARCHAR(50)  NOT NULL,
+            created_at    DATETIME     NOT NULL,
+            updated_at    DATETIME     NOT NULL,
+            FOREIGN KEY (order_item_id) REFERENCES order_item(id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        app_log('INFO', 'Đã nâng cấp CSDL lên phiên bản 1.9.0');
+    }
+    db()->query("SELECT RELEASE_LOCK('minhtri_mobile_upgrade')")->fetch();
+}
+
 // ---------------- Chạy câu lệnh SQL ----------------
 // Mọi giá trị đều truyền qua tham số "?" (prepared statement) nên không bị chèn mã SQL (SQL injection).
 

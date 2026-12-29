@@ -34,6 +34,7 @@ ini_set('display_errors', '0');             // không in cảnh báo của PHP l
 // Cảnh báo của PHP (đọc biến chưa có, sai kiểu...) được đổi thành ngoại lệ để xử lý chung một chỗ ở cuối file
 set_error_handler(function ($level, $message, $file, $line) {
     if ($level === E_DEPRECATED || $level === E_USER_DEPRECATED) return false;
+    if (!(error_reporting() & $level)) return true;          // lệnh có dấu @ phía trước: nơi gọi đã tự kiểm tra kết quả và báo lỗi riêng
     throw new ErrorException($message, 0, $level, $file, $line);
 });
 
@@ -45,7 +46,7 @@ $routes = __DIR__ . '/../../routes';
 foreach (glob($routes . '/epic*/us*.php') as $file) {
     require $file;
 }
-foreach (glob($routes . '/bo_sung/*.php') as $file) {                  // chức năng bổ sung ngoài 6 Epic: tài khoản khách hàng
+foreach (glob($routes . '/bo_sung/*.php') as $file) {                  // chức năng bổ sung ngoài 6 Epic: tài khoản, vận hành
     require $file;
 }
 if (config('ENABLE_SIMULATOR')) require $routes . '/simulator.php';     // giả lập POS, ngân hàng (không thuộc Epic nào)
@@ -60,7 +61,8 @@ try {
     $body = json_decode($raw, true);
     $req = ['params' => [], 'query' => $_GET, 'body' => is_array($body) ? $body : [], 'raw' => $raw];
 
-    run_jobs_if_due();                      // job nền: hết hạn QR, nhắc SLA, hết hạn tìm hàng (services/jobs.php)
+    upgrade_database();                     // CSDL tạo từ bản cũ: tự thêm cột, thêm bảng còn thiếu (lib/db.php)
+    run_jobs_if_due();                      // job nền: hết hạn QR, nhắc SLA, hết hạn tìm hàng, sao lưu mỗi ngày (services/jobs.php)
 
     send_json(dispatch($_SERVER['REQUEST_METHOD'], $path, $req));
 
@@ -73,7 +75,9 @@ try {
         // SQLSTATE nhóm 22: dữ liệu sai kiểu hoặc vượt quá giới hạn của cột
         send_json(['error' => ['code' => 'VALIDATION_ERROR', 'message' => 'Dữ liệu gửi lên không hợp lệ hoặc vượt quá giới hạn cho phép']], 400);
     } else {
-        error_log('Minh Tri Mobile: ' . $e);
+        // Người dùng chỉ thấy câu báo chung; chi tiết lỗi nằm trong nhật ký để Chủ cửa hàng và nhóm phát triển xem
+        app_log('ERROR', $_SERVER['REQUEST_METHOD'] . ' ' . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) . ': '
+            . $e->getMessage() . ' (' . basename($e->getFile()) . ', dòng ' . $e->getLine() . ')');
         send_json(['error' => ['code' => 'INTERNAL_ERROR', 'message' => 'Lỗi hệ thống, vui lòng thử lại']], 500);
     }
 }

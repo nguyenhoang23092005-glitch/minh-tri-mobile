@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Trang giả lập POS, ngân hàng, tin nhắn - Minh Trí Mobile</title>
-  <link rel="stylesheet" href="css/style.css?v=1.8.2">
+  <link rel="stylesheet" href="css/style.css?v=1.9.0">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -16,25 +16,15 @@
 
   <main class="wrap">
     <p class="muted" style="max-width:760px">Đồ án không có phần mềm POS và tài khoản ngân hàng thật. Trang này đóng vai các hệ thống bên ngoài:
-      nó ký gói tin bằng khóa bí mật rồi đưa vào phần xử lý Webhook của Website, với cùng nội dung và chữ ký mà POS và ngân hàng thật sẽ gửi.</p>
+      phần mềm POS để nhân viên tra giá và tồn kho; ngân hàng gửi gói tin có chữ ký về Website khi khách chuyển khoản; hộp tin nhắn thay cho Telegram, Zalo, SMS.</p>
 
     <div class="sim-grid">
       <!-- ========== POS giả lập (US1.2) ========== -->
       <section class="panel">
         <h2>Phần mềm POS</h2>
-        <form id="posForm">
-          <div class="field"><label for="sku">Biến thể</label><select id="sku" onchange="fillPos()"></select></div>
-          <p class="small muted" id="posNow" style="margin:-6px 0 12px"></p>
-          <div class="fields">
-            <div class="field"><label for="price">Giá bán mới</label><input type="number" id="price" min="1" step="1"></div>
-            <div class="field"><label for="stock">Tồn kho mới</label><input type="number" id="stock" min="0" step="1"></div>
-          </div>
-          <label class="check field"><input type="checkbox" id="posBad"> <span>Gửi với chữ ký sai (thử trường hợp giả mạo)</span></label>
-          <button class="btn">Cập nhật trên POS</button>
-        </form>
-        <div id="posNote" class="hidden" style="margin-top:12px"></div>
-        <details class="hidden" id="posRaw" style="margin-top:8px"><summary class="small muted">Gói tin đã gửi và phản hồi của Website (JSON)</summary>
-          <pre class="out" id="posOut"></pre></details>
+        <div class="field"><label for="posSearch">Tên máy, dung lượng, màu hoặc mã SKU</label>
+          <input type="search" id="posSearch" placeholder="Ví dụ: iphone 15 256gb xanh" autocomplete="off"></div>
+        <div id="posList" style="max-height:480px;overflow:auto"></div>
       </section>
 
       <!-- ========== Ngân hàng giả lập (US3.2) ========== -->
@@ -63,7 +53,7 @@
     </div>
   </main>
 
-  <script src="js/common.js?v=1.8.2"></script>
+  <script src="js/common.js?v=1.9.0"></script>
   <script>
     let state = { variants: [], pending: [], messages: [] };
     let lastBank = null;          // giao dịch ngân hàng vừa gửi, để thử gửi lặp (idempotent)
@@ -71,11 +61,9 @@
     async function load() {
       state = await api('/sim/state');
 
-      // Chỉ vẽ lại ô chọn khi danh sách thay đổi để không làm mất lựa chọn đang có
-      const skuHtml = state.variants.map((v) => `<option value="${v.sku}">${esc(v.model)} ${esc(v.storage)} ${esc(v.color)} [${v.sku}]</option>`).join('');
-      if ($('sku').dataset.html !== skuHtml) { $('sku').innerHTML = skuHtml; $('sku').dataset.html = skuHtml; fillPos(); }
-      showPosNow();
+      drawPos();
 
+      // Chỉ vẽ lại ô chọn khi danh sách thay đổi để không làm mất lựa chọn đang có
       const pendingHtml = state.pending.map((p) => `<option value="${p.order_code}" data-amount="${p.amount}">${p.order_code} - cần ${money(p.amount)}</option>`).join('')
         || '<option value="">Không có mã QR nào đang chờ</option>';
       if ($('pending').dataset.html !== pendingHtml) { $('pending').innerHTML = pendingHtml; $('pending').dataset.html = pendingHtml; fillBank(); }
@@ -89,20 +77,27 @@
         </div>`).join('') || '<p class="muted">Chưa có tin nhắn nào.</p>';
     }
 
-    const selected = () => state.variants.find((x) => x.sku === $('sku').value);
+    // Bỏ dấu và chữ hoa để gõ "xanh la" vẫn tìm được "Xanh lá"
+    const plain = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
-    // Giá và tồn kho đang có trên Website của biến thể đang chọn, để biết cần đổi thành giá trị nào
-    function showPosNow() {
-      const v = selected();
-      $('posNow').textContent = v ? `Trên Website hiện tại: giá ${money(v.price)}, tồn kho ${v.stock} máy (khả dụng ${v.atp}).` : '';
+    // Phần mềm POS: các biến thể có đủ mọi từ trong ô tìm kiếm, kèm giá bán và số lượng (chỉ xem)
+    function drawPos() {
+      const words = plain($('posSearch').value).split(/\s+/).filter(Boolean);
+      const found = state.variants.filter((v) => {
+        const text = plain(`${v.brand} ${v.model} ${v.storage} ${v.color} ${v.condition} ${v.sku}`);
+        return words.every((word) => text.includes(word));
+      });
+      const html = found.map((v) => `
+        <div class="msg">
+          <div><b>${esc(v.model)}</b> ${esc(v.storage)}, ${esc(v.color)}</div>
+          <div class="small muted">${esc(v.condition)}${v.battery ? `, pin ${v.battery}%` : ''} [${esc(v.sku)}]</div>
+          <div>Giá bán: <b>${money(v.price)}</b></div>
+          <div>Tồn kho: <b>${v.stock}</b> Còn bán được: <b>${v.atp}</b></div>
+        </div>`).join('') || '<p class="muted">Không tìm thấy máy nào.</p>';
+      if ($('posList').dataset.html !== html) { $('posList').innerHTML = html; $('posList').dataset.html = html; }
     }
-    function fillPos() {
-      const v = selected();
-      if (!v) return;
-      $('price').value = v.price;
-      $('stock').value = v.stock;
-      showPosNow();
-    }
+    $('posSearch').addEventListener('input', drawPos);
+
     function fillBank() {
       const option = $('pending').selectedOptions[0];
       $('amount').value = option && option.dataset.amount ? option.dataset.amount : '';
@@ -122,8 +117,6 @@
       if (result.http_status === 401) return ['bad', 'Website từ chối gói tin vì sai chữ ký (HTTP 401) và đã gửi cảnh báo cho Chủ cửa hàng. Dữ liệu không thay đổi.'];
       if (result.http_status !== 200) return ['bad', `Website từ chối gói tin (HTTP ${result.http_status}): ${r.error ? r.error.message : ''}`];
       const sent = result.sent || {};
-      if (sent.event === 'price_changed') return ['ok', `Website đã cập nhật giá mới ${money(sent.price)}.`];
-      if (sent.event === 'stock_changed') return ['ok', `Website đã cập nhật tồn kho ${sent.stock} máy, tồn khả dụng còn ${r.atp}.`];
       const bank = {
         deposited: ['ok', `Website đã gạch nợ: đơn ${r.order_id} chuyển sang "Đã cọc".`],
         paid: ['ok', `Website đã gạch nợ khoản ${money(sent.amount)} cho đơn ${r.order_id}.`],
@@ -133,24 +126,6 @@
       };
       return bank[r.status] || ['info', 'Website đã nhận gói tin.'];
     }
-
-    // POS đổi giá / tồn kho -> Webhook POS
-    $('posForm').addEventListener('submit', async (event) => {
-      event.preventDefault();
-      try {
-        const results = await api('/sim/pos', 'POST', { sku: $('sku').value, price: $('price').value, stock: $('stock').value, bad_signature: $('posBad').checked });
-        if (results.length === 0) {
-          showResult('pos', 'info', 'Giá và tồn kho đang giống trên Website nên POS không gửi sự kiện nào. Hãy sửa giá bán hoặc tồn kho rồi bấm lại.');
-        } else {
-          const lines = results.map(explain);
-          const kind = lines.some((l) => l[0] === 'bad') ? 'bad' : 'ok';
-          showResult('pos', kind, lines.map((l) => l[1]).join(' '), results);
-        }
-      } catch (err) {
-        showResult('pos', 'bad', err.message);
-      }
-      await load();
-    });
 
     // Khách chuyển khoản -> Webhook ngân hàng
     async function transfer(body) {

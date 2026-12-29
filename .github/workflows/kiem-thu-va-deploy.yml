@@ -1,7 +1,7 @@
 # Kiểm thử tự động và đưa web lên InfinityFree (GitHub Actions)
 #
-#  - Mỗi Pull Request và mỗi lần đẩy code: chạy kiểm tra cú pháp PHP và 170 phép kiểm của tests/test_ac.php
-#    trên một MySQL 8 tạm. Có phép kiểm không đạt thì PR hiện dấu đỏ.
+#  - Mỗi Pull Request và mỗi lần đẩy code: kiểm tra cú pháp PHP, chạy kiểm thử đơn vị (tests/test_unit.php)
+#    và kiểm thử hệ thống qua API (tests/test_ac.php) trên một MySQL 8 tạm. Có phép kiểm không đạt thì PR hiện dấu đỏ.
 #  - Chỉ khi code vào nhánh main (sau khi PR được duyệt và gộp) và kiểm thử đạt: tải các tệp đã đổi lên /htdocs qua FTP.
 #    config.php trên host (mật khẩu CSDL, khóa bí mật thật) KHÔNG bao giờ bị ghi đè; ảnh đã tải lên host cũng giữ nguyên.
 #
@@ -47,7 +47,10 @@ jobs:
       - name: Kiểm tra cú pháp PHP
         run: find . -name "*.php" -not -path "./.git/*" -print0 | xargs -0 -n1 php -l > /dev/null
 
-      - name: Chạy 170 phép kiểm (tests/test_ac.php)
+      - name: Kiểm thử đơn vị (tests/test_unit.php)
+        run: php tests/test_unit.php
+
+      - name: Kiểm thử hệ thống theo tiêu chí chấp nhận (tests/test_ac.php)
         run: php tests/test_ac.php
 
   deploy:
@@ -77,4 +80,6 @@ jobs:
             cron.php
             server.php
             database/reset.php
+            database/restore.php
+            backup/**
             public/uploads/products/**

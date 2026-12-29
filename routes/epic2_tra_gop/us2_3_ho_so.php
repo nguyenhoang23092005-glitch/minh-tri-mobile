@@ -2,7 +2,7 @@
 // EPIC 2 - US2.3: Hồ sơ đăng ký trả góp gửi Tổ chức tín dụng - TCTD (FR27-FR31, BR03)
 
 // POST /installments/applications  - khách gửi hồ sơ đăng ký trả góp (FR27, FR28)
-// { sku, name, phone, cccd, creditor, down_pct, term, call_time, order_code (không bắt buộc) }
+// { sku, name, phone, cccd, creditor, down_pct, term, call_time, consent, order_code (không bắt buộc) }
 route('POST', '/installments/applications', function ($req) {
     $body = $req['body'];
     $sku = str($body, 'sku');
@@ -21,6 +21,9 @@ route('POST', '/installments/applications', function ($req) {
     if (!is_int($downPct) || $downPct < 0 || $downPct > 70) throw new AppError(400, 'VALIDATION_ERROR', 'Mức trả trước từ 0% đến 70%');
     $rate = is_int($term) ? db_one("SELECT * FROM creditor_rate WHERE type = 'FINANCE' AND code = ? AND term = ?", [str($body, 'creditor'), $term]) : null;
     if (!$rate) throw new AppError(400, 'VALIDATION_ERROR', 'Tổ chức tín dụng hoặc kỳ hạn không hợp lệ');
+
+    // R07: hồ sơ có số CCCD nên chỉ nhận khi khách đồng ý chuyển thông tin cho TCTD. Kiểm tra ở đây vì ô tích trên trang có thể bị bỏ qua.
+    if (empty($body['consent'])) throw new AppError(400, 'VALIDATION_ERROR', 'Vui lòng đồng ý gửi thông tin cá nhân cho tổ chức tín dụng để thẩm định hồ sơ');
 
     // Hồ sơ có thể gắn với một đơn khách đã đặt cọc trước đó (để cấn trừ tại quầy - AC3.3.1)
     $orderId = null;
@@ -102,10 +105,16 @@ route('PATCH', '/installments/applications/:id', function ($req) {
             }
             // Khoản TCTD giải ngân được ghi là một khoản thanh toán của đơn -> Thu ngân chỉ thu phần chênh lệch (BR04)
             $order = get_order($orderId, true);
+            // Trong lúc chờ thẩm định, khách có thể đã hủy đơn hoặc chưa đặt cọc: không ghi giải ngân vào đơn đó (sửa ở v1.9.0)
+            if (!in_array($order['status'], ['DA_COC', 'DA_THANH_TOAN', 'DA_XAC_NHAN'], true)) {
+                throw new AppError(409, 'INVALID_STATE', "Đơn {$order['code']} đang ở trạng thái \"{$order['status_label']}\" nên không duyệt hồ sơ được. "
+                    . 'Hãy từ chối hồ sơ này và hướng dẫn khách đăng ký lại');
+            }
             $amount = min($app['loan_amount'], $order['remaining']);          // không giải ngân vượt số còn thiếu
             if ($amount > 0) {
-                db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at) VALUES (?, 'INSTALLMENT', ?, 'PAID', ?, ?)",
-                    [$orderId, $amount, $app['creditor_code'], now()]);
+                db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at, paid_at) VALUES (?, 'INSTALLMENT', ?, 'PAID', ?, ?, ?)",
+                    [$orderId, $amount, $app['creditor_code'], now(), now()]);
+                cancel_pending_qr($orderId);
             }
         }
         db_run('UPDATE installment_application SET status = ?, order_id = ? WHERE id = ?', [$status, $orderId, $app['id']]);

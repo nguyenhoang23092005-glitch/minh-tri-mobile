@@ -1,7 +1,7 @@
 <?php
 // EPIC 1 - US1.2: Đồng bộ giá bán và tồn kho từ POS qua Webhook (FR06-FR09)
-// Phần xử lý Webhook là một hàm nhận (nội dung gốc của gói tin, thời gian, chữ ký),
-// để trang giả lập (routes/simulator.php) gọi lại đúng hàm này với gói tin do nó tự ký.
+// Chỉ phần mềm POS có khóa bí mật mới gửi được. Trang giả lập không gửi gói tin này (chỉ xem giá, tồn kho);
+// tests/test_ac.php đóng vai POS, tự ký gói tin rồi gửi tới đúng địa chỉ /webhooks/pos.
 
 // ---------------------------------------------------------------------
 // POST /webhooks/pos   { event: 'price_changed', sku, price }  hoặc  { event: 'stock_changed', sku, stock }
@@ -18,6 +18,7 @@ function webhook_pos($rawBody, $timestamp, $signature) {
     // 1. Kiểm tra chữ ký HMAC: sai chữ ký thì bỏ qua gói tin và cảnh báo Admin (AC1.2.2)
     if (!verify_webhook($rawBody, $timestamp, $signature)) {
         sync_log('POS', $event ?: '?', 'REJECTED', 'Sai chữ ký');
+        app_log('WARN', 'Webhook POS sai chữ ký, đã từ chối');
         notify('TELEGRAM', 'Chủ cửa hàng', 'CẢNH BÁO: Webhook POS sai chữ ký, gói tin đã bị bỏ qua');
         throw new AppError(401, 'UNAUTHENTICATED', 'Chữ ký Webhook không hợp lệ');
     }

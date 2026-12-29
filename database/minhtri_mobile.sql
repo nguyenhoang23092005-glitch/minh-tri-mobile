@@ -12,7 +12,7 @@
 
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS recovery_code, password_reset_request, login_attempt, customer_account_order, customer_account, job_state, sync_log, audit_log, message_log, installment_application, creditor_rate,
+DROP TABLE IF EXISTS repair_ticket, app_log, product_image, recovery_code, password_reset_request, login_attempt, customer_account_order, customer_account, job_state, sync_log, audit_log, message_log, installment_application, creditor_rate,
   sourcing_request, voucher, shipment, refund, payment, stock_reservation,
   order_status_history, order_item, customer_order, product_variant, product, staff_user;
 SET FOREIGN_KEY_CHECKS = 1;
@@ -85,6 +85,7 @@ CREATE TABLE customer_order (
   deposit_amount INT          NOT NULL DEFAULT 0,     -- số tiền cần trả trước qua QR (cọc hoặc 100%)
   voucher_code   VARCHAR(20)  NULL,
   status         VARCHAR(20)  NOT NULL,               -- xem services/order_status.php
+  channel        VARCHAR(10)  NOT NULL DEFAULT 'ONLINE', -- ONLINE = đặt trên Website, QUAY = bán trực tiếp tại quầy (v1.9.0)
   notified_at    DATETIME     NULL,                   -- thời điểm báo cho Sale (bắt đầu tính SLA)
   claimed_by     VARCHAR(50)  NULL,                   -- Sale nhận xử lý đơn
   called_at      DATETIME     NULL,                   -- thời điểm Sale gọi xác nhận
@@ -102,8 +103,10 @@ CREATE TABLE order_item (
   sku            VARCHAR(40)  NOT NULL,
   product_name   VARCHAR(200) NOT NULL,
   unit_price     INT          NOT NULL,               -- BR07: giá chốt tại thời điểm đặt hàng
+  cost_price     INT          NULL,                   -- giá nhập chốt lúc xuất kho, chỉ ADMIN được xem (v1.9.0)
   imei           CHAR(15)     NULL,
   warranty_until DATE         NULL,
+  INDEX idx_item_imei (imei),
   FOREIGN KEY (order_id) REFERENCES customer_order(id),
   FOREIGN KEY (sku) REFERENCES product_variant(sku)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -145,6 +148,7 @@ CREATE TABLE payment (
   ref         VARCHAR(100) NULL,                      -- mã chuẩn chi thẻ, tên tổ chức tín dụng...
   expires_at  DATETIME     NULL,
   created_at  DATETIME     NOT NULL,
+  paid_at     DATETIME     NULL,                      -- thời điểm tiền được xác nhận, để tính doanh thu theo ngày (v1.9.0)
   INDEX idx_payment_order (order_id),
   FOREIGN KEY (order_id) REFERENCES customer_order(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -227,7 +231,21 @@ CREATE TABLE installment_application (
   FOREIGN KEY (sku) REFERENCES product_variant(sku)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 9. Nhật ký
+-- 9. Phiếu bảo hành, sửa chữa (US5.3, v1.9.0). Hạn bảo hành nằm ở order_item.warranty_until
+CREATE TABLE repair_ticket (
+  id            INT AUTO_INCREMENT PRIMARY KEY,
+  order_item_id INT          NOT NULL,                -- máy đã bán (có IMEI, hạn bảo hành, SĐT khách)
+  issue         VARCHAR(500) NOT NULL,                -- tình trạng khách mô tả
+  in_warranty   TINYINT(1)   NOT NULL,                -- lúc nhận máy còn hạn bảo hành hay không
+  status        VARCHAR(20)  NOT NULL,                -- TIEP_NHAN -> DANG_XU_LY -> DA_XONG
+  note          VARCHAR(500) NOT NULL DEFAULT '',     -- kết quả xử lý, báo cho khách khi xong
+  created_by    VARCHAR(50)  NOT NULL,
+  created_at    DATETIME     NOT NULL,
+  updated_at    DATETIME     NOT NULL,
+  FOREIGN KEY (order_item_id) REFERENCES order_item(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 10. Nhật ký
 -- message_log: thông báo gửi đi (giả lập Telegram/Zalo/SMS/Email)
 CREATE TABLE message_log (
   id        INT AUTO_INCREMENT PRIMARY KEY,
@@ -246,6 +264,15 @@ CREATE TABLE audit_log (
   entity   VARCHAR(100) NOT NULL,
   detail   TEXT         NOT NULL,
   ts       DATETIME     NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- app_log: nhật ký hệ thống (lỗi, cảnh báo, sao lưu) để Chủ cửa hàng theo dõi vận hành (v1.9.0)
+CREATE TABLE app_log (
+  id      INT AUTO_INCREMENT PRIMARY KEY,
+  level   VARCHAR(10) NOT NULL,                       -- INFO, WARN hoặc ERROR
+  message TEXT        NOT NULL,
+  ts      DATETIME    NOT NULL,
+  KEY idx_app_log_ts (ts)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- sync_log: lịch sử đồng bộ với POS (FR09)
@@ -335,7 +362,7 @@ INSERT INTO creditor_rate (type, code, name, term, rate, fee, note) VALUES
 -- Mã đơn hàng bắt đầu từ MTM-1001
 ALTER TABLE customer_order AUTO_INCREMENT = 1001;
 
--- 10. Tài khoản khách hàng (bổ sung ở v1.1.0, tùy chọn: khách vẫn mua được khi không có tài khoản)
+-- 11. Tài khoản khách hàng (bổ sung ở v1.1.0, tùy chọn: khách vẫn mua được khi không có tài khoản)
 CREATE TABLE customer_account (
   id            INT AUTO_INCREMENT PRIMARY KEY,
   phone         VARCHAR(15)  NOT NULL UNIQUE,         -- khách đăng nhập bằng số điện thoại
@@ -392,11 +419,12 @@ CREATE TABLE recovery_code (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- =====================================================================
--- 11. Bảng kỹ thuật: thời điểm chạy job nền gần nhất (xem services/jobs.php). Bảng chỉ có đúng 1 dòng.
+-- 12. Bảng kỹ thuật: thời điểm chạy job nền gần nhất (xem services/jobs.php). Bảng chỉ có đúng 1 dòng.
 -- Bảng này được tạo SAU CÙNG: chương trình thấy có bảng job_state thì hiểu là CSDL đã được cài đặt xong (lib/db.php).
 CREATE TABLE job_state (
-  id       TINYINT  PRIMARY KEY,
-  last_run DATETIME NOT NULL
+  id         TINYINT  PRIMARY KEY,
+  last_run   DATETIME NOT NULL,
+  backup_day DATE     NULL                            -- ngày sao lưu tự động gần nhất, theo giờ Việt Nam (v1.9.0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 INSERT INTO job_state (id, last_run) VALUES (1, '2000-01-01 00:00:00');

@@ -11,9 +11,11 @@ const MENU = [
   { href: 'sourcing.html', label: 'Tìm nguồn hàng', roles: ['SALE', 'KHO'] },
   { href: 'installments.html', label: 'Hồ sơ trả góp', roles: ['SALE'] },
   { href: 'packing.html', label: 'Đóng gói, giao vận', roles: ['KHO'] },
+  { href: 'warranty.html', label: 'Bảo hành', roles: ['KHO', 'SALE', 'THUNGAN'] },      // US5.3 (v1.9.0)
   { href: 'cashier.html', label: 'Thu ngân', roles: ['THUNGAN'] },
   { href: 'products.html', label: 'Sản phẩm', roles: ['SALE', 'KHO', 'THUNGAN', 'MARKETING'] },
   { href: 'staff.html', label: 'Nhân viên', roles: [] },                    // chỉ Chủ cửa hàng (bổ sung v1.2.0)
+  { href: 'revenue.html', label: 'Doanh thu', roles: [] },                  // chỉ Chủ cửa hàng (US6.2, v1.9.0)
   { href: 'dashboard.html', label: 'Tổng quan', roles: [] }                 // chỉ Chủ cửa hàng
 ];
 const menuOf = (role) => MENU.filter((m) => role === 'ADMIN' || m.roles.includes(role));
@@ -73,6 +75,15 @@ async function act(action) {
     alert(err.message);
   }
   load();
+}
+
+// Lưu một tệp về máy người dùng (báo cáo doanh thu, bản sao lưu CSDL)
+function saveFile(blob, name) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 // Lỗi khi tải dữ liệu định kỳ (mất kết nối, máy chủ báo lỗi) được hiện ở đầu trang thay vì chỉ nằm trong Console

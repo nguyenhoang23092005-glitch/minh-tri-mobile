@@ -2,6 +2,37 @@
 
 Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứng với Increment của một Sprint.
 
+## v1.9.0 – Hoàn hàng, bảo hành, báo cáo doanh thu, vận hành; sửa các lỗi về tiền
+
+**Chức năng mới**
+
+- **Hoàn hàng (BR08, BR11):** đơn đang giao mà khách không nhận, Sale hoặc Chủ cửa hàng bấm "Hoàn hàng" ở trang Đơn hàng. Máy được cộng lại vào tồn kho, Thu ngân có yêu cầu hoàn tiền. Đơn đi tỉnh không do lỗi của cửa hàng bị trừ phí vận chuyển hai chiều; do lỗi của cửa hàng thì hoàn đủ. API: `POST /orders/:id/returned`.
+- **Tra cứu bảo hành (US5.3, FR74–FR78):** trang `warranty.html`, tra bằng IMEI hoặc bằng số điện thoại kèm OTP. Trang quản trị "Bảo hành": Kho lập phiếu sửa chữa và chuyển từng bước, khách thấy tiến độ và nhận tin nhắn khi xong.
+- **Báo cáo doanh thu (US6.2, FR84):** trang "Doanh thu" của Chủ cửa hàng: chọn khoảng thời gian, gộp theo ngày, tuần, tháng; doanh thu thực thu, còn phải thu, đã hoàn, số đơn hủy và hoàn hàng, theo kênh bán, theo cách thanh toán, máy bán chạy; xuất Excel.
+- **Vận hành (NFR04, NFR06):** `GET /health`; tự sao lưu CSDL mỗi ngày, giữ 7 bản, tải về được; `php database/restore.php` để phục hồi; nhật ký hệ thống mức INFO, WARN, ERROR; trang Tổng quan nhắc các cấu hình chỉ hợp khi demo.
+
+**Sửa lỗi**
+
+- Lợi nhuận gộp của đơn đã bán bị tính lại theo giá nhập mới mỗi khi Chủ cửa hàng sửa giá nhập. Nay giá nhập được chốt vào từng máy lúc xuất kho; lợi nhuận cũng trừ phần giảm giá voucher.
+- Thu ngân hiện mã QR rồi khách trả tiền mặt: mã QR cũ vẫn nhận được tiền nên có thể thu hai lần. Nay thu tiền mặt, quẹt thẻ hoặc TCTD giải ngân thì mã đang chờ hết hiệu lực.
+- Duyệt được hồ sơ trả góp của đơn đã hủy, làm khoản giải ngân ghi vào đơn không còn hiệu lực. Nay báo lỗi 409; hủy đơn đã duyệt trả góp thì bỏ khoản giải ngân và báo TCTD dừng hồ sơ.
+- Một IMEI bán được cho hai khách. Nay IMEI trùng bị từ chối, trừ máy của đơn hoàn hàng.
+- Nhập sai OTP tra cứu đơn bao nhiêu lần cũng được. Nay sai 5 lần thì khóa 15 phút (thiết kế UC11), mỗi số nhận tối đa 5 mã trong 15 phút; mỗi số gửi tối đa 5 yêu cầu tìm hàng trong 24 giờ (R10).
+- Biểu mẫu trả góp gửi số CCCD cho công ty tài chính mà chưa hỏi khách. Nay khách phải tích đồng ý, máy chủ cũng kiểm tra (R07).
+- Hạn bảo hành đếm theo ngày UTC nên máy giao trước 7 giờ sáng bị thiếu một ngày. Nay đếm theo ngày của Việt Nam.
+- Import lại `minhtri_mobile.sql` lần thứ hai báo lỗi "Table 'product_image' already exists".
+- Lỗi khi không ghi được tệp ảnh hoặc tạo thư mục chỉ hiện "Lỗi hệ thống"; nay hiện đúng câu hướng dẫn.
+
+**Cải tiến**
+
+- Trang giả lập, phần "Phần mềm POS": bỏ chức năng đổi giá và tồn kho (trước đây ai mở trang cũng đổi được), bỏ API `POST /sim/pos`. Nay chỉ tìm máy theo tên, dung lượng, màu, mã SKU để xem giá và số lượng. Giá và tồn kho do Chủ cửa hàng sửa ở trang Sản phẩm. Webhook có chữ ký `POST /webhooks/pos` giữ nguyên để nối POS thật.
+- Danh sách đơn hàng: 200 đơn cần hơn 1.000 câu truy vấn, nay còn 3 câu.
+- Mã OTP tách riêng `services/order_otp.php`; phần chung của hủy đơn và hoàn hàng gom vào `refund_order()`.
+- CSDL: cột mới `customer_order.channel`, `order_item.cost_price`, `payment.paid_at`, `job_state.backup_day`; bảng mới `app_log`, `repair_ticket`. CSDL của bản cũ tự nâng cấp ở lần mở web đầu tiên, dữ liệu giữ nguyên.
+- README bỏ liên kết tới `CONTRIBUTING.md` (tệp đã xóa khỏi kho mã nguồn), thêm mục 10 về vận hành.
+
+Kiểm thử: thêm `tests/test_unit.php` (63 phép kiểm đơn vị); `tests/test_ac.php` thêm 42 phép kiểm (tổng 217). GitHub Actions chạy cả hai.
+
 ## v1.8.2 – Trang Sản phẩm gọn hơn, có ô tìm kiếm
 
 - **Ô tìm kiếm** thay cho dòng giới thiệu ở đầu trang Sản phẩm (quản trị): gõ hãng, dòng máy, mã SKU, màu hoặc dung lượng, không cần dấu. Vai trò khác Chủ cửa hàng vẫn thấy lời nhắc giá và tồn kho chỉ đọc.
@@ -114,7 +145,7 @@ Kiểm thử: `tests/test_ac.php` thêm 10 phép kiểm AN01–AN10 (tổng 146)
 
 ## v1.3.0 – Thêm, xóa, ngừng kinh doanh sản phẩm
 
-Chức năng bổ sung theo yêu cầu, ứng với dòng "Sản phẩm, biến thể, giá bán" của ma trận phân quyền (Bảng 3.22: Super Admin có CRUD) nhưng không có FR riêng nên không có trong báo cáo Bước 4–5.
+Chức năng bổ sung theo yêu cầu, ứng với dòng "Sản phẩm, biến thể, giá bán" của ma trận phân quyền ở Bước 3 (Super Admin có CRUD) nhưng không có FR riêng nên không có trong báo cáo Bước 4–5.
 
 - Trang `admin/products.html` (Chủ cửa hàng): nút "Thêm sản phẩm" với nhiều phiên bản; "Thêm phiên bản" cho sản phẩm đã có; xóa phiên bản và xóa sản phẩm chưa từng bán; "Ngừng kinh doanh" và "Kinh doanh lại".
 - Phân quyền: chỉ Chủ cửa hàng thêm, xóa, ngừng kinh doanh, vì phải nhập giá nhập (BR06). Marketing vẫn chỉ sửa nội dung và ẩn/hiện (FR82), không mở bán lại sản phẩm đã ngừng kinh doanh. Sale, Kho, Thu ngân chỉ xem.
@@ -142,7 +173,7 @@ Kiểm thử: `tests/test_ac.php` thêm 1 phép kiểm (tổng 122).
 
 ## v1.2.0 – Quản lý nhân viên
 
-Chức năng bổ sung theo yêu cầu, ứng với dòng "Người dùng và Vai trò" của ma trận phân quyền (Bảng 3.22) nhưng nằm ngoài 84 FR nên không có trong báo cáo Bước 4–5.
+Chức năng bổ sung theo yêu cầu, ứng với dòng "Người dùng và Vai trò" của ma trận phân quyền ở Bước 3 của báo cáo nhưng nằm ngoài 84 FR nên không có trong báo cáo Bước 4–5.
 
 - Trang `admin/staff.html` (mục "Nhân viên", chỉ Chủ cửa hàng): tạo tài khoản nhân viên mới, đổi vai trò, đặt lại mật khẩu, khóa và mở khóa. Không có xóa hẳn để giữ lịch sử đơn hàng và nhật ký.
 - Khóa tài khoản và đổi vai trò có hiệu lực ngay: hàm `auth()` đọc lại tài khoản từ CSDL ở mỗi yêu cầu thay vì chỉ tin vào token. Nhân viên bị khóa được đưa về trang đăng nhập kèm lý do; nhân viên bị đổi vai trò thấy menu mới khi mở trang.

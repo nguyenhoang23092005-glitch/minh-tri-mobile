@@ -23,21 +23,16 @@ function login_schema() {
     staff_schema();
     if (!db()->query("SHOW TABLES LIKE 'recovery_code'")->fetch()) {
         customer_schema();
-        $add = function ($table, $column, $definition) {
-            if (!db()->query("SHOW COLUMNS FROM $table LIKE '$column'")->fetch()) {
-                db()->exec("ALTER TABLE $table ADD COLUMN $column $definition");
-            }
-        };
-        $add('staff_user', 'must_change_password', 'TINYINT(1) NOT NULL DEFAULT 0');
-        $add('staff_user', 'temp_expires_at', 'DATETIME NULL');
-        $add('staff_user', 'password_changed_at', 'DATETIME NULL');
-        $add('customer_account', 'password_changed_at', 'DATETIME NULL');
-        $add('customer_account', 'reset_otp_hash', 'VARCHAR(255) NULL');
-        $add('customer_account', 'reset_otp_expires_at', 'DATETIME NULL');
-        $add('customer_account', 'reset_otp_tries', 'INT NOT NULL DEFAULT 0');
-        $add('customer_account', 'reset_sent_at', 'DATETIME NULL');
-        $add('customer_account', 'reset_sent_day', 'DATE NULL');
-        $add('customer_account', 'reset_sent_count', 'INT NOT NULL DEFAULT 0');
+        add_column('staff_user', 'must_change_password', 'TINYINT(1) NOT NULL DEFAULT 0');
+        add_column('staff_user', 'temp_expires_at', 'DATETIME NULL');
+        add_column('staff_user', 'password_changed_at', 'DATETIME NULL');
+        add_column('customer_account', 'password_changed_at', 'DATETIME NULL');
+        add_column('customer_account', 'reset_otp_hash', 'VARCHAR(255) NULL');
+        add_column('customer_account', 'reset_otp_expires_at', 'DATETIME NULL');
+        add_column('customer_account', 'reset_otp_tries', 'INT NOT NULL DEFAULT 0');
+        add_column('customer_account', 'reset_sent_at', 'DATETIME NULL');
+        add_column('customer_account', 'reset_sent_day', 'DATE NULL');
+        add_column('customer_account', 'reset_sent_count', 'INT NOT NULL DEFAULT 0');
         db()->exec("CREATE TABLE IF NOT EXISTS login_attempt (
             account      VARCHAR(80) PRIMARY KEY,
             failed       INT NOT NULL DEFAULT 0,
@@ -68,7 +63,7 @@ function login_schema() {
 
 // ---------------- Khóa tạm khi đăng nhập sai nhiều lần ----------------
 // $account: tên đăng nhập hoặc số điện thoại (không trùng nhau vì tên đăng nhập nhân viên không được có dạng số điện thoại),
-// hoặc 'recover:<tên>' cho mã khôi phục. Khóa theo tài khoản, kể cả tài khoản không tồn tại, để không lộ tên nào có thật.
+// hoặc 'recover:<tên>' cho mã khôi phục, 'otp:<số điện thoại>' cho mã tra cứu đơn. Khóa theo tài khoản, kể cả tài khoản không tồn tại, để không lộ tên nào có thật.
 
 function lock_key($account) {
     return mb_substr(mb_strtolower(trim((string) $account)), 0, 80);
@@ -95,7 +90,10 @@ function record_login_failure($account) {
     db_run('INSERT INTO login_attempt (account, failed, last_failed, locked_until) VALUES (?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE failed = VALUES(failed), last_failed = VALUES(last_failed), locked_until = VALUES(locked_until)',
         [$key, $locked ? 0 : $failed, now(), $locked]);
-    if ($locked) audit('Hệ thống', 'LOGIN_LOCKED', $key, 'Sai ' . LOGIN_MAX_FAILS . ' lần liên tiếp, khóa tạm ' . LOGIN_LOCK_MINUTES . ' phút');
+    if ($locked) {
+        audit('Hệ thống', 'LOGIN_LOCKED', $key, 'Sai ' . LOGIN_MAX_FAILS . ' lần liên tiếp, khóa tạm ' . LOGIN_LOCK_MINUTES . ' phút');
+        app_log('WARN', "Nhập sai nhiều lần, khóa tạm $key trong " . LOGIN_LOCK_MINUTES . ' phút');
+    }
 }
 
 function clear_login_failures($account) {

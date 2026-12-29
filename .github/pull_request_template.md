@@ -12,6 +12,6 @@ Closes #<!-- số Issue, ví dụ: Closes #12 (gộp PR thì Issue tự đóng v
 
 ## Kiểm tra trước khi gửi
 
-- [ ] Đã chạy `php tests/test_ac.php` trên máy mình và tất cả đều đạt
+- [ ] Đã chạy `php tests/test_unit.php` và `php tests/test_ac.php` trên máy mình, tất cả đều đạt
 - [ ] Không có mật khẩu, khóa bí mật hay `config.php` của host trong thay đổi này
 - [ ] Đã thêm một dòng vào `CHANGELOG.md` nếu thay đổi người dùng nhìn thấy được

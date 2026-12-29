@@ -4,15 +4,18 @@
 
 const INSTALLMENT_NOTE = 'Số tiền là mức ước tính theo biểu phí tham khảo. Khoản vay thực tế do Tổ chức tín dụng trực tiếp thẩm định, duyệt vay và giải ngân.';
 
-// Trả góp qua công ty tài chính - lãi suất phẳng (FR18, FR19)
-//   trả trước = giá x %trả trước ;  khoản vay = giá - trả trước
-//   góp mỗi tháng = gốc chia đều + lãi (khoản vay x lãi suất tháng) + phí thu hộ
+// Tiền góp mỗi tháng theo lãi suất phẳng = gốc chia đều + lãi (khoản vay x lãi suất tháng) + phí thu hộ
+function monthly_payment($loan, $term, $rate, $fee) {
+    return (int) round($loan / $term + $loan * $rate / 100 + $fee);
+}
+
+// Trả góp qua công ty tài chính (FR18, FR19): trả trước = giá x %trả trước, khoản vay = giá - trả trước
 function estimate_finance($price, $downPct, $term) {
     $down = (int) round($price * $downPct / 100);
     $loan = $price - $down;
     $offers = [];
     foreach (db_all("SELECT * FROM creditor_rate WHERE type = 'FINANCE' AND term = ? ORDER BY id", [$term]) as $r) {
-        $monthly = (int) round($loan / $term + $loan * $r['rate'] / 100 + $r['fee']);
+        $monthly = monthly_payment($loan, $term, $r['rate'], $r['fee']);
         $totalPay = $down + $monthly * $term;
         $offers[] = ['code' => $r['code'], 'name' => $r['name'], 'rate' => $r['rate'], 'fee' => $r['fee'], 'note' => $r['note'],
                      'monthly' => $monthly, 'total' => $totalPay, 'diff' => $totalPay - $price];

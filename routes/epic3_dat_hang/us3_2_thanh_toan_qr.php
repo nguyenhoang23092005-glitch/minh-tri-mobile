@@ -49,6 +49,7 @@ function webhook_bank($rawBody, $timestamp, $signature) {
     // 1. Kiểm tra chữ ký
     if (!verify_webhook($rawBody, $timestamp, $signature)) {
         audit('Hệ thống', 'WEBHOOK_REJECTED', 'Ngân hàng', 'Sai chữ ký');
+        app_log('WARN', 'Webhook ngân hàng sai chữ ký, đã từ chối');
         notify('TELEGRAM', 'Chủ cửa hàng', 'CẢNH BÁO: Webhook ngân hàng sai chữ ký, gói tin đã bị bỏ qua');
         throw new AppError(401, 'UNAUTHENTICATED', 'Chữ ký Webhook không hợp lệ');
     }
@@ -81,7 +82,7 @@ function webhook_bank($rawBody, $timestamp, $signature) {
 
         if ($amount === $pay['amount']) {
             // 4a. Khớp đúng số tiền -> gạch nợ tự động (FR43, FR44)
-            db_run("UPDATE payment SET status = 'PAID', received = ?, bank_txn_id = ? WHERE id = ?", [$amount, $txnId, $pay['id']]);
+            db_run("UPDATE payment SET status = 'PAID', received = ?, bank_txn_id = ?, paid_at = ? WHERE id = ?", [$amount, $txnId, now(), $pay['id']]);
             $result = 'paid';
             if ($order['status'] === 'CHO_THANH_TOAN') {
                 stock_confirm($order['id']);                                      // tạm giữ -> giữ cọc chính thức
@@ -116,7 +117,7 @@ route('POST', '/cashier/payments/:id/confirm', function ($req) {
         get_order($pay['order_id'], true);                                       // khóa đơn
 
         // Ghi nhận đúng số tiền thực nhận. Điều kiện status = 'MISMATCH' để hai người cùng bấm chỉ một người xác nhận được.
-        $changed = db_run("UPDATE payment SET status = 'PAID' WHERE id = ? AND status = 'MISMATCH'", [$pay['id']]);
+        $changed = db_run("UPDATE payment SET status = 'PAID', paid_at = ? WHERE id = ? AND status = 'MISMATCH'", [now(), $pay['id']]);
         if ($changed === 0) throw new AppError(404, 'NOT_FOUND', 'Không có khoản thanh toán lệch cần xử lý');
 
         $order = get_order($pay['order_id']);

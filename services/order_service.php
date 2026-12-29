@@ -27,12 +27,19 @@ function get_order($orderId, $lock = false) {
     unset($order['otp_code'], $order['otp_expires_at']);          // mã OTP tra cứu không đưa ra ngoài
     $order['code'] = order_code($order['id']);
     $order['status_label'] = ORDER_LABEL[$order['status']];
-    $order['items'] = db_all('SELECT * FROM order_item WHERE order_id = ? ORDER BY id', [$order['id']]);
+    // Không lấy cột cost_price: đơn hàng được trả về cho cả Sale, Kho, Thu ngân, mà giá nhập chỉ Chủ cửa hàng được xem (BR06)
+    $order['items'] = db_all('SELECT id, order_id, sku, product_name, unit_price, imei, warranty_until
+                              FROM order_item WHERE order_id = ? ORDER BY id', [$order['id']]);
     $order['payments'] = db_all('SELECT * FROM payment WHERE order_id = ? ORDER BY id', [$order['id']]);
     $order['history'] = db_all('SELECT * FROM order_status_history WHERE order_id = ? ORDER BY id', [$order['id']]);
     $order['paid'] = paid_amount($order['id']);
     $order['remaining'] = $order['total'] - $order['paid'];       // BR09: còn phải thu = tổng tiền - đã thu
     return $order;
+}
+
+// BR01: tiền cọc = 5% tiền hàng, làm tròn đến chục nghìn đồng
+function deposit_for($goodsTotal) {
+    return (int) round($goodsTotal * config('DEPOSIT_RATE') / 10000) * 10000;
 }
 
 // Tính tiền cho giỏ hàng. Dùng cho cả xem trước (quote) và tạo đơn - BR01, BR09, BR10
@@ -78,8 +85,7 @@ function calc_order($input, $staff = false) {
     }
 
     $total = $goodsTotal + $shippingFee - $discount;                                      // BR09
-    $deposit = (int) round($goodsTotal * config('DEPOSIT_RATE') / 10000) * 10000;         // BR01: 5%, làm tròn chục nghìn
-    $depositAmount = str($input, 'pay_option') === 'FULL' ? $total : min($deposit, $total);
+    $depositAmount = str($input, 'pay_option') === 'FULL' ? $total : min(deposit_for($goodsTotal), $total);      // BR01
 
     return [
         'lines' => $lines, 'voucher_code' => $voucherCode,
@@ -94,6 +100,7 @@ function calc_order($input, $staff = false) {
 //  - $options['staff'] = true (bán tại quầy, hồ sơ trả góp đã duyệt): giữ máy ngay, trạng thái 'Sale đã gọi xác nhận'.
 //  - $options['holdMinutes']: giữ máy ngay trong N phút (đơn tạo từ yêu cầu tìm nguồn hàng).
 //  - $options['customerId']: id tài khoản khách đang đăng nhập (tùy chọn), để gắn đơn với tài khoản đó.
+//  - $options['channel'] = 'QUAY': đơn bán trực tiếp tại quầy, để báo cáo doanh thu tách kênh Online và tại quầy (US6.2).
 function create_order($input, $options = []) {
     return db_transaction(function () use ($input, $options) {
         $name = limit(trim(str($input, 'customer_name')), 100, 'Họ tên');
@@ -121,10 +128,10 @@ function create_order($input, $options = []) {
         $status = $staff ? 'DA_XAC_NHAN' : 'MOI_TAO';
         $orderId = db_insert('INSERT INTO customer_order
                 (customer_name, phone, delivery_type, address, goods_total, shipping_fee, discount, total,
-                 deposit_amount, voucher_code, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                 deposit_amount, voucher_code, status, channel, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$name, $phone, $deliveryType, $address, $calc['goods_total'], $calc['shipping_fee'], $calc['discount'], $calc['total'],
-             $staff ? 0 : $calc['deposit_amount'], $calc['voucher_code'], $status, now()]);
+             $staff ? 0 : $calc['deposit_amount'], $calc['voucher_code'], $status, $options['channel'] ?? 'ONLINE', now()]);
 
         if (!empty($options['customerId'])) {
             // Đơn đặt khi đang đăng nhập tài khoản khách (services/customer.php)
@@ -179,6 +186,12 @@ function create_qr_payment($orderId, $amount) {
             'expires_at' => $pay['expires_at'], 'bank' => $bank];
 }
 
+// Bỏ các mã QR đang chờ của một đơn. Gọi mỗi khi số tiền còn phải thu vừa giảm (thu tiền mặt, quẹt thẻ, TCTD giải ngân),
+// nếu không khách quét lại mã cũ trên màn hình thì cửa hàng thu hai lần cho cùng một khoản (sửa ở v1.9.0).
+function cancel_pending_qr($orderId) {
+    db_run("UPDATE payment SET status = 'EXPIRED' WHERE order_id = ? AND method = 'QR' AND status = 'PENDING'", [$orderId]);
+}
+
 // Đơn đã cọc/đã thanh toán -> báo nhóm Sale và bắt đầu tính SLA gọi xác nhận (FR64, FR65, BR06)
 function notify_sale($orderId) {
     db_run('UPDATE customer_order SET notified_at = ? WHERE id = ?', [now(), $orderId]);
@@ -190,33 +203,77 @@ function notify_sale($orderId) {
         'Mở đơn: ' . site_path("/admin/orders.html#{$order['code']}"));
 }
 
-// Hủy đơn và tạo yêu cầu hoàn tiền nếu đã thu tiền - FR53, BR08. Trả về số tiền cần hoàn.
+// Hủy đơn chưa xuất kho - FR53, BR08. Trả về số tiền cần hoàn cho khách.
 function cancel_order($orderId, $actor, $reason) {
     return db_transaction(function () use ($orderId, $actor, $reason) {
         $order = get_order($orderId, true);                   // khóa đơn
         change_status($orderId, 'DA_HUY', $actor, $reason);   // máy trạng thái tự chặn đơn đã xuất kho (lỗi 409)
         stock_release($orderId);                              // trả máy về tồn khả dụng
-        db_run("UPDATE payment SET status = 'EXPIRED' WHERE order_id = ? AND status = 'PENDING'", [$orderId]);
-        if ($order['voucher_code']) {
-            db_run('UPDATE voucher SET used_order_id = NULL WHERE code = ? AND used_order_id = ?', [$order['voucher_code'], $orderId]);
-        }
-
-        // Tiền thật đã thu (không tính khoản tổ chức tín dụng giải ngân) -> tạo yêu cầu hoàn tiền cho Thu ngân
-        $collected = (int) db_value("SELECT COALESCE(SUM(COALESCE(received, amount)), 0) FROM payment
-                                     WHERE order_id = ? AND status IN ('PAID', 'MISMATCH') AND method <> 'INSTALLMENT'", [$orderId]);
-        if ($collected > 0) {
-            db_run("INSERT INTO refund (order_id, amount, reason, status, created_at) VALUES (?, ?, ?, 'PENDING', ?)",
-                [$orderId, $collected, cut($reason, 255), now()]);
-            notify('TELEGRAM', 'Thu ngân', 'Yêu cầu hoàn ' . vnd($collected) . " cho đơn {$order['code']}. Lý do: $reason");
-        }
-        notify('SMS', $order['phone'], "Minh Trí Mobile: đơn {$order['code']} đã được hủy." .
-            ($collected > 0 ? ' Số tiền ' . vnd($collected) . ' sẽ được hoàn trong tối đa 3 ngày làm việc.' : ''));
-        return $collected;
+        return refund_order($order, 0, $reason, 'đã được hủy');
     });
 }
 
-// FR51: kích hoạt bảo hành khi máy được giao cho khách
+// Khách không nhận, máy đã về lại cửa hàng - BR08, BR11 (v1.9.0). Trả về số tiền cần hoàn cho khách.
+// $shopFault = true: do lỗi sản phẩm hoặc lỗi của cửa hàng -> hoàn đủ.
+// Ngược lại đơn đi tỉnh bị trừ phí vận chuyển hai chiều vào tiền cọc.
+function return_order($orderId, $actor, $reason, $shopFault) {
+    return db_transaction(function () use ($orderId, $actor, $reason, $shopFault) {
+        $order = get_order($orderId, true);
+        change_status($orderId, 'HOAN_HANG', $actor, $reason);     // chỉ đơn "Đang giao" mới chuyển được, còn lại báo lỗi 409
+        stock_return($orderId);                                    // cộng máy lại vào tồn kho
+        $fee = $order['delivery_type'] === 'PROVINCE' && !$shopFault ? 2 * $order['shipping_fee'] : 0;
+        return refund_order($order, $fee, $reason, 'đã chuyển sang hoàn hàng');
+    });
+}
+
+// Phần việc chung của hủy đơn và hoàn hàng: bỏ các khoản chưa thu, trả lại voucher, tạo yêu cầu hoàn tiền, báo khách.
+// $fee: phần cửa hàng giữ lại (phí vận chuyển hai chiều). $what: câu báo cho khách, ví dụ 'đã được hủy'.
+function refund_order($order, $fee, $reason, $what) {
+    $id = $order['id'];
+
+    // Khoản chờ thu và khoản TCTD giải ngân không còn hiệu lực. TCTD được báo để dừng hồ sơ (BR03).
+    db_run("UPDATE payment SET status = 'EXPIRED' WHERE order_id = ? AND (status = 'PENDING' OR method = 'INSTALLMENT')", [$id]);
+    $app = db_one("SELECT a.id, r.name FROM installment_application a JOIN creditor_rate r ON r.code = a.creditor_code AND r.term = a.term
+                   WHERE a.order_id = ? AND a.status = 'APPROVED'", [$id]);
+    if ($app) notify('EMAIL', $app['name'], "Đơn {$order['code']} $what. Đề nghị dừng giải ngân hồ sơ trả góp #{$app['id']}.");
+
+    if ($order['voucher_code']) {
+        db_run('UPDATE voucher SET used_order_id = NULL WHERE code = ? AND used_order_id = ?', [$order['voucher_code'], $id]);
+    }
+
+    // Tiền thật khách đã trả, kể cả khoản chuyển lệch chưa được Thu ngân xác nhận
+    $collected = (int) db_value("SELECT COALESCE(SUM(COALESCE(received, amount)), 0) FROM payment
+                                 WHERE order_id = ? AND status IN ('PAID', 'MISMATCH')", [$id]);
+    $amount = max(0, $collected - $fee);
+    if ($amount > 0) {
+        $note = $fee > 0 ? $reason . ' (đã trừ phí vận chuyển hai chiều ' . vnd($fee) . ')' : $reason;
+        db_run("INSERT INTO refund (order_id, amount, reason, status, created_at) VALUES (?, ?, ?, 'PENDING', ?)",
+            [$id, $amount, cut($note, 255), now()]);
+        notify('TELEGRAM', 'Thu ngân', 'Yêu cầu hoàn ' . vnd($amount) . " cho đơn {$order['code']}. Lý do: $note");
+    }
+    notify('SMS', $order['phone'], "Minh Trí Mobile: đơn {$order['code']} $what." .
+        ($amount > 0 ? ' Số tiền ' . vnd($amount) . ' sẽ được hoàn trong tối đa 3 ngày làm việc.' : ''));
+    return $amount;
+}
+
+// Kiểm tra IMEI trước khi xuất kho: đủ số máy, đúng 15 chữ số, không trùng nhau và chưa bán ở đơn khác (v1.9.0).
+// Tra cứu bảo hành dựa vào IMEI nên một IMEI chỉ được thuộc về một khách. Máy của đơn hoàn hàng được bán lại nên không tính.
+function check_imeis($imeis, $order) {
+    if (!valid_imeis($imeis, $order)) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Cần nhập IMEI 15 chữ số cho từng máy trong đơn');
+    }
+    if (count(array_unique($imeis)) !== count($imeis)) {
+        throw new AppError(400, 'VALIDATION_ERROR', 'Mỗi máy trong đơn phải có một IMEI riêng');
+    }
+    foreach ($imeis as $imei) {
+        $soldIn = db_value("SELECT o.id FROM order_item i JOIN customer_order o ON o.id = i.order_id
+                            WHERE i.imei = ? AND o.status <> 'HOAN_HANG' LIMIT 1", [$imei]);
+        if ($soldIn) throw new AppError(409, 'IMEI_SOLD', "IMEI $imei đã bán ở đơn " . order_code($soldIn) . '. Vui lòng kiểm tra lại máy');
+    }
+}
+
+// FR51: kích hoạt bảo hành khi máy được giao cho khách, đếm từ ngày giao theo giờ Việt Nam
 function activate_warranty($orderId) {
-    $until = gmdate('Y-m-d', strtotime('+' . config('WARRANTY_MONTHS') . ' months'));
+    $until = date('Y-m-d', strtotime(vn_day(now()) . ' +' . config('WARRANTY_MONTHS') . ' months'));
     db_run('UPDATE order_item SET warranty_until = ? WHERE order_id = ?', [$until, $orderId]);
 }

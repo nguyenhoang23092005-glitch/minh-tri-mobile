@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tra cứu bảo hành - Minh Trí Mobile</title>
+  <link rel="stylesheet" href="css/style.css?v=1.9.0">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header id="header"></header>
+
+  <main class="wrap stack" style="max-width:720px">
+    <!-- US5.3 (v1.9.0): tra bằng IMEI thì xem được ngay, tra bằng số điện thoại thì cần mã OTP -->
+    <div class="panel track-card warranty-card">
+      <h1>Tra cứu bảo hành</h1>
+      <p class="muted lead">Xem hạn bảo hành và tiến độ sửa chữa của máy mua tại Minh Trí Mobile.</p>
+
+      <div class="track-fields">
+        <div class="tabs" role="tablist">
+          <button type="button" id="tabImei" class="active" onclick="chooseTab('imei')">Theo IMEI</button>
+          <button type="button" id="tabPhone" onclick="chooseTab('phone')">Theo SĐT</button>
+        </div>
+
+        <form id="imeiForm">
+          <div class="field"><label for="imei">IMEI của máy (15 chữ số)</label>
+            <input type="text" id="imei" inputmode="numeric" maxlength="15" required placeholder="Bấm *#06# trên máy để xem"></div>
+          <button class="btn">Xem bảo hành</button>
+        </form>
+
+        <form id="phoneForm" class="hidden">
+          <div class="field"><label for="phone">Số điện thoại mua hàng</label>
+            <input type="tel" id="phone" required placeholder="0912345678" autocomplete="tel"></div>
+          <button class="btn">Gửi mã OTP</button>
+          <div id="otpStep" class="hidden" style="margin-top:16px; border-top:1px solid var(--line); padding-top:16px">
+            <div class="field"><label for="otp">Mã OTP (6 chữ số)</label><input type="text" id="otp" inputmode="numeric" maxlength="6"></div>
+            <button type="button" class="btn" onclick="searchByPhone()">Xem bảo hành</button>
+            <p class="notice warn small" style="margin-top:14px">Bản đồ án không gửi SMS thật: xem mã OTP ở mục "Tin nhắn đã gửi"
+              của <a href="simulator.html" target="_blank">trang giả lập</a>.</p>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="message" class="hidden"></div>
+    <div id="result" class="stack"></div>
+
+    <!-- FR76: điều khoản hiện ngay dưới kết quả. Đây là NỘI DUNG MẪU của đồ án, cửa hàng cần duyệt lại trước khi dùng thật -->
+    <section class="panel">
+      <h2>Điều kiện bảo hành</h2>
+      <div class="two">
+        <div>
+          <h3>Được bảo hành khi</h3>
+          <ul class="terms">
+            <li>Máy còn hạn và IMEI trên máy trùng với IMEI trong hệ thống.</li>
+            <li>Lỗi phần cứng do nhà sản xuất khi sử dụng bình thường: màn hình, loa, camera, cổng sạc, bo mạch.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Không được bảo hành khi</h3>
+          <ul class="terms">
+            <li>Máy rơi vỡ, cấn móp, vào nước hoặc cháy nổ do nguồn điện.</li>
+            <li>Máy đã được mở hoặc sửa ở nơi khác, bị can thiệp phần mềm.</li>
+            <li>Hao mòn tự nhiên: pin chai theo thời gian, trầy xước vỏ và kính.</li>
+          </ul>
+        </div>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">Máy hết hạn hoặc không đủ điều kiện vẫn được nhận sửa có tính phí. Cửa hàng báo giá trước khi sửa.</p>
+    </section>
+  </main>
+
+  <script src="js/common.js?v=1.9.0"></script>
+  <script>
+    renderHeader('warranty');
+
+    function message(kind, text) {
+      $('message').classList.remove('hidden');
+      show('message', kind, text);
+    }
+    function clearResult() {
+      $('message').classList.add('hidden');
+      $('result').innerHTML = '';
+    }
+
+    function chooseTab(name) {
+      $('tabImei').classList.toggle('active', name === 'imei');
+      $('tabPhone').classList.toggle('active', name === 'phone');
+      $('imeiForm').classList.toggle('hidden', name !== 'imei');
+      $('phoneForm').classList.toggle('hidden', name !== 'phone');
+      clearResult();
+    }
+
+    // Gọi API rồi vẽ mỗi máy thành một khối
+    async function search(query) {
+      clearResult();
+      try {
+        const items = await api('/warranty?' + query);
+        if (items.length === 0) return message('info', 'Số điện thoại này chưa có máy nào đã nhận. Máy đang giao sẽ có bảo hành sau khi bạn nhận hàng.');
+        $('result').innerHTML = items.map(drawItem).join('');
+      } catch (err) {
+        message('bad', err.message);
+      }
+    }
+
+    function drawItem(w) {
+      const repair = w.repairs[0];          // phiếu sửa chữa mới nhất
+      return `
+        <section class="panel">
+          <div class="row spread"><h2 style="margin:0">${esc(w.product_name)}</h2>
+            <span class="tag ${w.valid ? 'ok' : 'off'}">${w.valid ? 'Còn bảo hành' : 'Hết bảo hành'}</span></div>
+          <div class="sum" style="margin-top:12px">
+            <span>IMEI</span><span>${esc(w.imei)}</span>
+            <span>Ngày nhận máy</span><span>${new Date(w.sold_at).toLocaleDateString('vi-VN')}</span>
+            <span>Gói bảo hành</span><span>${esc(w.plan)}</span>
+            <span>Bảo hành đến hết ngày</span><b>${day(w.warranty_until)}</b>
+          </div>
+          ${repair ? drawRepair(repair) : ''}
+        </section>`;
+    }
+
+    // Tiến độ sửa chữa (FR77): ba bước, bước đã qua tô màu
+    const REPAIR_STEPS = { TIEP_NHAN: 'Đã tiếp nhận máy', DANG_XU_LY: 'Kỹ thuật đang kiểm tra, xử lý', DA_XONG: 'Đã hoàn tất, mời bạn nhận máy' };
+    function drawRepair(repair) {
+      const steps = Object.keys(REPAIR_STEPS);
+      const now = steps.indexOf(repair.status);
+      return `
+        <h3 style="margin-top:16px">Tiến độ sửa chữa</h3>
+        <ol class="repair-steps">${steps.map((s, i) => `<li class="${i <= now ? 'done' : ''}">${REPAIR_STEPS[s]}</li>`).join('')}</ol>
+        <p class="small muted" style="margin:0">Nhận máy ${time(repair.created_at)}, cập nhật ${time(repair.updated_at)}.${repair.note ? ' ' + esc(repair.note) : ''}</p>`;
+    }
+
+    $('imeiForm').addEventListener('submit', (event) => {
+      event.preventDefault();
+      search('imei=' + encodeURIComponent($('imei').value.trim()));
+    });
+
+    // Tra theo số điện thoại: bước 1 gửi OTP (dùng chung API với tra cứu đơn), bước 2 xem kết quả
+    $('phoneForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      clearResult();
+      try {
+        await api('/orders/track/otp', 'POST', { phone: $('phone').value.trim() });
+        $('otp').value = '';
+        $('otpStep').classList.remove('hidden');
+        $('otp').focus();
+        message('info', 'Đã gửi mã OTP tới số điện thoại của bạn. Mã có hiệu lực 5 phút.');
+      } catch (err) {
+        message('bad', err.message);
+      }
+    });
+    function searchByPhone() {
+      if (!/^\d{6}$/.test($('otp').value.trim())) return message('warn', 'Hãy nhập mã OTP gồm 6 chữ số.');
+      search(`phone=${encodeURIComponent($('phone').value.trim())}&otp=${encodeURIComponent($('otp').value.trim())}`);
+    }
+    // Nhấn Enter trong ô OTP là xem kết quả, không phải xin mã mới
+    $('otp').addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      searchByPhone();
+    });
+  </script>
+</body>
+</html>

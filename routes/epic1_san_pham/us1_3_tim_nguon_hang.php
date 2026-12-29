@@ -1,6 +1,8 @@
 <?php
 // EPIC 1 - US1.3: Yêu cầu tìm nguồn hàng khi tồn kho khả dụng = 0, tặng Voucher khi không có hàng (FR11-FR15, BR02)
 
+const SOURCING_PER_DAY = 5;        // R10: mỗi số điện thoại gửi tối đa 5 yêu cầu tìm hàng trong 24 giờ (v1.9.0)
+
 // Tên đầy đủ của một biến thể, dùng trong tin nhắn
 function variant_name($sku) {
     $v = db_one('SELECT p.model, v.storage, v.color FROM product_variant v
@@ -27,6 +29,12 @@ route('POST', '/sourcing-requests', function ($req) {
         // Gộp yêu cầu trùng: mỗi (SĐT, biến thể) chỉ có 1 yêu cầu đang mở (BR10)
         $open = db_one("SELECT * FROM sourcing_request WHERE sku = ? AND phone = ? AND status = 'OPEN' LIMIT 1", [$sku, $phone]);
         if ($open) return ['id' => $open['id'], 'sla_deadline' => $open['sla_deadline'], 'merged' => true];
+
+        // Chặn gửi hàng loạt để làm phiền Kho hoặc để chờ hết hạn lấy voucher
+        $sent = (int) db_value('SELECT COUNT(*) FROM sourcing_request WHERE phone = ? AND created_at > ?', [$phone, add_minutes(-24 * 60)]);
+        if ($sent >= SOURCING_PER_DAY) {
+            throw new AppError(429, 'TOO_MANY_ATTEMPTS', 'Số điện thoại này đã gửi ' . SOURCING_PER_DAY . ' yêu cầu trong 24 giờ qua. Vui lòng gọi cửa hàng để được hỗ trợ');
+        }
 
         $minutes = config('SOURCING_SLA_MINUTES');
         $deadline = add_minutes($minutes);

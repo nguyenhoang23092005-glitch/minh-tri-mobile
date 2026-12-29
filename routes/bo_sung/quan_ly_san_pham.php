@@ -1,7 +1,7 @@
 <?php
 // BỔ SUNG (v1.3.0) - Thêm sản phẩm, thêm phiên bản, sửa phiên bản (v1.8.0), xóa và ngừng kinh doanh. Chỉ Chủ cửa hàng (ADMIN) dùng được:
 //  - Thêm sản phẩm phải nhập giá nhập, mà giá nhập chỉ Chủ cửa hàng được xem (BR06).
-//  - Ứng với dòng "Sản phẩm, biến thể, giá bán" của ma trận phân quyền (Bảng 3.22): Super Admin có CRUD.
+//  - Ứng với dòng "Sản phẩm, biến thể, giá bán" của ma trận phân quyền ở Bước 3 của báo cáo: Super Admin có CRUD.
 //    Marketing vẫn chỉ sửa nội dung và ẩn/hiện (us1_4_noi_dung.php), không thêm, không xóa (FR82).
 //  - Máy đã có đơn hàng, giữ hàng, yêu cầu tìm hàng hoặc hồ sơ trả góp thì KHÔNG xóa hẳn được (các bản ghi cũ còn
 //    trỏ tới mã SKU), chỉ được "Ngừng kinh doanh": gỡ khỏi Website, khách không đặt mới; đơn cũ vẫn xử lý và tra cứu bình thường.

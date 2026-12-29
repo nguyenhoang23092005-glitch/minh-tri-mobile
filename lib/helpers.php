@@ -36,6 +36,16 @@ function to_time($datetime) {
     return $datetime ? strtotime($datetime . ' UTC') : 0;
 }
 
+// Ngày theo giờ Việt Nam (UTC+7) của một thời điểm trong CSDL: '2026-12-28 18:30:00' (UTC) -> '2026-12-29'
+function vn_day($datetime) {
+    return gmdate('Y-m-d', to_time($datetime) + 7 * 3600);
+}
+
+// Lúc 0 giờ của một ngày theo giờ Việt Nam, đổi ra giờ UTC để so sánh với CSDL: '2026-12-29' -> '2026-12-28 17:00:00'
+function vn_midnight($day) {
+    return gmdate('Y-m-d H:i:s', strtotime($day . ' 00:00:00 UTC') - 7 * 3600);
+}
+
 // ---------------- Kiểm tra và định dạng dữ liệu ----------------
 
 // Số điện thoại Việt Nam: 10 chữ số, bắt đầu bằng 0

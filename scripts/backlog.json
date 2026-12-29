@@ -60,7 +60,7 @@
     {
       "title": "Bổ sung sau Phase 1",
       "state": "closed",
-      "description": "Các chức năng thêm từ v1.1.0 đến v1.7.2"
+      "description": "Các chức năng thêm từ v1.1.0 đến v1.9.0"
     },
     {
       "title": "Phase 2",
@@ -313,7 +313,69 @@
       "body": "Thuộc Phase 2 trong Product Backlog, chưa làm.\n\nViệc cần làm trước khi bắt đầu:\n- [ ] Chép mô tả User Story và tiêu chí chấp nhận từ báo cáo vào đây (bấm Edit)\n- [ ] Ước lượng story point\n- [ ] Gán người làm (Assignees) và đưa vào Sprint (Milestone)"
     },
     {
-      "title": "US5.3 – (Phase 2)",
+      "title": "US5.3 – Khách tra cứu bảo hành và tiến độ sửa chữa",
+      "labels": [
+        "user-story",
+        "epic-5",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR74–FR78\n- Mã nguồn: `routes/epic5_xu_ly_don/us5_3_bao_hanh.php`, `public/warranty.html`, `public/admin/warranty.html`\n- Kiểm thử: `tests/test_ac.php`, nhóm US5.3\n\nĐã hoàn thành ở v1.9.0. Chưa có gói bảo hành VIP và chưa đồng bộ phiếu sửa chữa từ POS."
+    },
+    {
+      "title": "US6.2 – Báo cáo doanh thu và hiệu quả bán hàng",
+      "labels": [
+        "user-story",
+        "epic-6",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "closed",
+      "body": "User Story trong Product Backlog (báo cáo Bước 2–4).\n\n- Yêu cầu chức năng: FR84\n- Mã nguồn: `routes/epic6_phan_quyen/us6_2_doanh_thu.php`, `public/admin/revenue.html`\n- Kiểm thử: `tests/test_ac.php`, nhóm US6.2\n\nĐã hoàn thành ở v1.9.0."
+    },
+    {
+      "title": "Sửa phiên bản sản phẩm, tìm máy ở Thu ngân, làm lại giỏ hàng và tra cứu đơn (v1.8.0–v1.8.2)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Đã hoàn thành ở v1.8.0–v1.8.2, xem `CHANGELOG.md`."
+    },
+    {
+      "title": "Hoàn hàng, giới hạn OTP, sao lưu và phục hồi, sửa lỗi về tiền (v1.9.0)",
+      "labels": [
+        "bo-sung"
+      ],
+      "milestone": "Bổ sung sau Phase 1",
+      "state": "closed",
+      "body": "Đã hoàn thành ở v1.9.0, xem `CHANGELOG.md`."
+    },
+    {
+      "title": "US1.2 – Nút đồng bộ cưỡng bức với POS (FR10, AC1.2.3)",
+      "labels": [
+        "user-story",
+        "epic-1",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "open",
+      "body": "Chưa làm vì cần API đọc dữ liệu của phần mềm POS thật; bản đồ án dùng POS giả lập không có kho dữ liệu riêng để kéo về."
+    },
+    {
+      "title": "US2.2 – Cổng trả góp thẻ tín dụng trực tuyến (FR24, FR25)",
+      "labels": [
+        "user-story",
+        "epic-2",
+        "phase-2"
+      ],
+      "milestone": "Phase 2",
+      "state": "open",
+      "body": "Chưa làm vì cần hợp đồng và tài khoản thử của cổng thanh toán (Alepay, Payoo). Hiện Thu ngân quẹt thẻ tại quầy và ghi mã chuẩn chi (FR26)."
+    },
+    {
+      "title": "US5.2 – Kết nối GHTK, Viettel Post (FR71, FR73)",
       "labels": [
         "user-story",
         "epic-5",
@@ -321,18 +383,16 @@
       ],
       "milestone": "Phase 2",
       "state": "open",
-      "body": "Thuộc Phase 2 trong Product Backlog, chưa làm.\n\nViệc cần làm trước khi bắt đầu:\n- [ ] Chép mô tả User Story và tiêu chí chấp nhận từ báo cáo vào đây (bấm Edit)\n- [ ] Ước lượng story point\n- [ ] Gán người làm (Assignees) và đưa vào Sprint (Milestone)"
+      "body": "Hiện Kho nhập mã vận đơn bằng tay, Sale xác nhận hoàn hàng bằng tay (v1.9.0)."
     },
     {
-      "title": "US6.2 – (Phase 2)",
+      "title": "Xác minh số điện thoại bằng OTP khi khách tạo tài khoản",
       "labels": [
-        "user-story",
-        "epic-6",
-        "phase-2"
+        "bo-sung"
       ],
       "milestone": "Phase 2",
       "state": "open",
-      "body": "Thuộc Phase 2 trong Product Backlog, chưa làm.\n\nViệc cần làm trước khi bắt đầu:\n- [ ] Chép mô tả User Story và tiêu chí chấp nhận từ báo cáo vào đây (bấm Edit)\n- [ ] Ước lượng story point\n- [ ] Gán người làm (Assignees) và đưa vào Sprint (Milestone)"
+      "body": "Hiện chưa xác minh, nên \"Đơn hàng của tôi\" chỉ gồm đơn đặt lúc đang đăng nhập."
     }
   ]
 }

@@ -15,6 +15,20 @@ function audit($username, $action, $entity, $detail = '') {
         [$username, $action, cut($entity, 100), $detail, now()]);
 }
 
+// Nhật ký hệ thống để theo dõi vận hành (v1.9.0), Chủ cửa hàng xem ở trang Tổng quan.
+// $level: INFO  = việc bình thường (đã sao lưu, đã nâng cấp CSDL)
+//         WARN  = bất thường nhưng hệ thống tự xử lý được (Webhook sai chữ ký, nhập sai OTP nhiều lần)
+//         ERROR = lỗi cần người xem lại (lỗi chương trình, sao lưu thất bại)
+// Lỗi được ghi thêm vào error_log của PHP, vì lúc CSDL hỏng thì không ghi vào bảng được.
+function app_log($level, $message) {
+    if ($level === 'ERROR') error_log('Minh Tri Mobile: ' . $message);
+    try {
+        db_run('INSERT INTO app_log (level, message, ts) VALUES (?, ?, ?)', [$level, cut($message, 1000), now()]);
+    } catch (Throwable $e) {
+        error_log('Minh Tri Mobile - khong ghi duoc nhat ky: ' . $e->getMessage());
+    }
+}
+
 // Lịch sử đồng bộ với POS (FR09)
 function sync_log($source, $event, $status, $detail = '') {
     db_run('INSERT INTO sync_log (source, event, status, detail, ts) VALUES (?, ?, ?, ?, ?)',

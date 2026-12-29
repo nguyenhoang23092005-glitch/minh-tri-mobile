@@ -225,6 +225,7 @@ function renderFooter() {
           <ul>
             <li><a href="index.html">Điện thoại</a></li>
             <li><a href="track.html">Tra cứu đơn hàng</a></li>
+            <li><a href="warranty.html">Tra cứu bảo hành</a></li>
             <li><a href="cart.html">Giỏ hàng</a></li>
             <li><a href="${getCustomer() ? 'account.html' : 'login.html'}">Tài khoản khách hàng</a></li>
           </ul>
@@ -259,7 +260,7 @@ function drawOrder(o) {
     <span>Hình thức nhận</span><span>${DELIVERY[o.delivery_type]}</span>
     <span>Tổng tiền</span><span>${money(o.total)}</span>
     <span>Đã thanh toán</span><b>${money(o.paid)}</b>
-    ${o.status === 'DA_HUY'
+    ${o.status === 'DA_HUY' || o.status === 'HOAN_HANG'
       ? (o.refund_amount ? `<span>${o.refund_done ? 'Đã hoàn lại cho bạn' : 'Sẽ hoàn lại cho bạn'}</span><span>${money(o.refund_amount)}</span>` : '')
       : `<span>Còn phải trả</span><span>${money(o.remaining)}</span>`}`;
 
@@ -273,7 +274,7 @@ function drawOrder(o) {
   $('timeline').innerHTML = o.history.map((h) => `
     <li><b>${ORDER_STATUS[h.to_status][0]}</b><br><span class="small muted">${time(h.ts)}${h.note ? ' - ' + esc(h.note) : ''}</span></li>`).join('');
   $('cancelBox').classList.toggle('hidden', !o.can_cancel);
-  $('noCancel').classList.toggle('hidden', o.can_cancel || o.status === 'DA_HUY' || o.status === 'HOAN_TAT');
+  $('noCancel').classList.toggle('hidden', o.can_cancel || ['DA_HUY', 'HOAN_TAT', 'HOAN_HANG'].includes(o.status));
 }
 
 // ---------------- Thông số chia nhóm (v1.4.0) ----------------

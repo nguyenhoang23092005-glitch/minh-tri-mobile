@@ -1,5 +1,5 @@
 <?php
-// Chạy các job nền (hết hạn giữ hàng, nhắc SLA, hết hạn tìm nguồn hàng) bằng dòng lệnh:
+// Chạy các job nền (hết hạn giữ hàng, nhắc SLA, hết hạn tìm nguồn hàng, sao lưu mỗi ngày) bằng dòng lệnh:
 //     php cron.php
 // Bình thường job tự chạy mỗi khi có người truy cập Website (services/jobs.php).
 // Muốn job chạy đều cả khi không có ai truy cập thì đặt lệnh trên vào Task Scheduler (Windows)
@@ -13,6 +13,7 @@ if (PHP_SAPI !== 'cli') {
 require __DIR__ . '/lib/bootstrap.php';
 
 try {
+    upgrade_database();
     run_jobs_if_due();          // dùng chung "cổng" với Website nên không bao giờ có hai nơi cùng chạy job một lúc
     echo gmdate('Y-m-d H:i:s') . " UTC - da kiem tra job nen\n";
 } catch (Throwable $e) {

@@ -18,6 +18,7 @@ $config = require $ROOT . '/config.php';
 const PORT = 8999;
 const BASE = 'http://127.0.0.1:' . PORT . '/api/v1';
 define('TEST_DB', $config['DB_NAME'] . '_test');
+define('TEST_BACKUP_DIR', sys_get_temp_dir() . '/mtm-test-backup');     // bản sao lưu lúc kiểm thử không lẫn với bản thật
 
 $passed = 0;
 $failed = 0;
@@ -89,6 +90,15 @@ function webhook($name, $payload, $secret, $age = 0, $signed = true) {
     $headers = $signed ? ['X-Timestamp: ' . $timestamp, 'X-Signature: sha256=' . hash_hmac('sha256', $timestamp . '.' . $body, $secret)] : [];
     $ch = request('POST', '/webhooks/' . $name, $body, $headers);
     return result($ch, curl_exec($ch));
+}
+// Đóng vai phần mềm POS: báo giá hoặc tồn kho mới của một SKU
+function pos_price($sku, $price, $secret = null) {
+    global $config;
+    return webhook('pos', ['event' => 'price_changed', 'sku' => $sku, 'price' => $price], $secret ?? $config['WEBHOOK_SECRET']);
+}
+function pos_stock($sku, $stock) {
+    global $config;
+    return webhook('pos', ['event' => 'stock_changed', 'sku' => $sku, 'stock' => $stock], $config['WEBHOOK_SECRET']);
 }
 
 // ---------------- Hàm phụ ----------------
@@ -181,23 +191,23 @@ function main($config) {
     // ---- US1.2 / AC1.2.1, AC1.2.2 ----
     $orderA = post('/orders', ['items' => [['sku' => 'IP15PM-256-TN', 'qty' => 1]], 'customer_name' => 'Khách A', 'phone' => '0900000001', 'delivery_type' => 'PICKUP', 'pay_option' => 'FULL'])['data'];
     $t0 = microtime(true);
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 24500000]);
+    $r = pos_price('IP15PM-256-TN', 24500000);
     $priceNow = variant_of(1, 'IP15PM-256-TN')['price'];
-    check('AC1.2.1  Đổi giá trên POS -> Website cập nhật (' . ms($t0) . ' ms, yêu cầu dưới 5 giây)', $r['data'][0]['http_status'] === 200 && $priceNow === 24500000 && ms($t0) < 5000);
+    check('AC1.2.1  Đổi giá trên POS -> Website cập nhật (' . ms($t0) . ' ms, yêu cầu dưới 5 giây)', $r['status'] === 200 && $priceNow === 24500000 && ms($t0) < 5000);
     $r = get("/orders/{$orderA['order_id']}/public");
     check('AC1.2.1  Đơn đã tạo vẫn giữ giá 25.000.000đ (BR07)', $r['data']['total'] === 25000000);
     $r = get('/admin/sync-logs', $admin);
     $logged = false;
     foreach ($r['data'] as $l) $logged = $logged || ($l['event'] === 'price_changed' && $l['status'] === 'OK');
     check('FR09     Có ghi Sync Log cho lần đổi giá', $logged);
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 1000, 'bad_signature' => true]);
-    check('AC1.2.2  Webhook POS sai chữ ký bị từ chối (401), giá không đổi', $r['data'][0]['http_status'] === 401 && variant_of(1, 'IP15PM-256-TN')['price'] === 24500000);
+    $r = pos_price('IP15PM-256-TN', 1000, 'khoa-gia-mao');
+    check('AC1.2.2  Webhook POS sai chữ ký bị từ chối (401), giá không đổi', $r['status'] === 401 && variant_of(1, 'IP15PM-256-TN')['price'] === 24500000);
     check('AC1.2.2  Có cảnh báo gửi Chủ cửa hàng', has_message('Chủ cửa hàng', 'Webhook POS sai chữ ký'));
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 0]);
-    check('AC1.2.2  Giá <= 0 bị từ chối (400 VALIDATION_ERROR)', $r['data'][0]['http_status'] === 400 && $r['data'][0]['response']['error']['code'] === 'VALIDATION_ERROR');
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'stock' => -1]);
-    check('AC1.2.2  Tồn kho âm bị từ chối (400)', $r['data'][0]['http_status'] === 400);
-    post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 25000000]);
+    $r = pos_price('IP15PM-256-TN', 0);
+    check('AC1.2.2  Giá <= 0 bị từ chối (400 VALIDATION_ERROR)', $r['status'] === 400 && $r['data']['error']['code'] === 'VALIDATION_ERROR');
+    $r = pos_stock('IP15PM-256-TN', -1);
+    check('AC1.2.2  Tồn kho âm bị từ chối (400)', $r['status'] === 400);
+    pos_price('IP15PM-256-TN', 25000000);
 
     // ---- US1.4 / AC1.4.1 ----
     $r = call('PUT', '/admin/products/6/content', ['description' => 'Mô tả mới do Marketing cập nhật'], $mkt);
@@ -285,7 +295,7 @@ function main($config) {
 
     // ---- US1.3 / AC1.3.1 - AC1.3.4 ----
     $t0 = microtime(true);
-    post('/sim/pos', ['sku' => 'IP15-128-HONG', 'stock' => 0]);
+    pos_stock('IP15-128-HONG', 0);
     $r = variant_of(2, 'IP15-128-HONG');
     check('AC1.3.1  POS bán máy cuối -> nhãn đổi sang "Tạm hết", hiện nút tìm nguồn hàng (' . ms($t0) . ' ms)', $r['atp'] === 0 && strpos($r['stock_label'], 'Tạm hết') === 0);
     $r = post('/sourcing-requests', ['sku' => 'IP15PM-256-TN', 'name' => 'Khách', 'phone' => '0901111111']);
@@ -366,9 +376,11 @@ function main($config) {
     check('FR21     Sale không được sửa lãi suất (403)', $r['status'] === 403);
 
     // ---- US2.3 / AC2.3.1 ----
-    $applyInput = ['sku' => 'S24U-256-XAM', 'name' => 'Khách Trả Góp', 'phone' => '0904444444', 'cccd' => '012345678901', 'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6, 'call_time' => '9h-11h'];
+    $applyInput = ['sku' => 'S24U-256-XAM', 'name' => 'Khách Trả Góp', 'phone' => '0904444444', 'cccd' => '012345678901', 'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6, 'call_time' => '9h-11h', 'consent' => true];
     $r = post('/installments/applications', ['cccd' => '123'] + $applyInput);
     check('US2.3    Số CCCD sai định dạng bị từ chối (400)', $r['status'] === 400);
+    $r = post('/installments/applications', ['consent' => false] + $applyInput);
+    check('R07      Khách chưa đồng ý chuyển thông tin cá nhân cho TCTD thì không nhận hồ sơ (400)', $r['status'] === 400);
     $app1 = post('/installments/applications', $applyInput);
     $appId = $app1['data']['application_id'];
     check('AC2.3.1  Gửi hồ sơ -> trạng thái "Chờ thẩm định"', $app1['status'] === 201 && $app1['data']['status'] === 'PENDING' && $app1['data']['loan_amount'] === 16800000);
@@ -390,7 +402,7 @@ function main($config) {
     $orderF = order_and_pay(['items' => [['sku' => 'IP15PM-256-TD-LN', 'qty' => 1]], 'customer_name' => 'Khách F', 'phone' => '0900000007', 'delivery_type' => 'PICKUP']);
     post("/orders/{$orderF['order_id']}/claim", [], $sale1);
     post("/orders/{$orderF['order_id']}/called", [], $sale1);
-    $appF = post('/installments/applications', ['sku' => 'IP15PM-256-TD-LN', 'name' => 'Khách F', 'phone' => '0900000007', 'cccd' => '098765432109', 'creditor' => 'HOMECREDIT', 'down_pct' => 30, 'term' => 12, 'order_code' => $orderF['order_code']]);
+    $appF = post('/installments/applications', ['sku' => 'IP15PM-256-TD-LN', 'name' => 'Khách F', 'phone' => '0900000007', 'cccd' => '098765432109', 'creditor' => 'HOMECREDIT', 'down_pct' => 30, 'term' => 12, 'order_code' => $orderF['order_code'], 'consent' => true]);
     call('PATCH', "/installments/applications/{$appF['data']['application_id']}", ['status' => 'APPROVED'], $sale1);
     $r = get('/cashier/orders?q=0900000007', $cashier)['data'][0];
     check('AC3.3.1  Nhập SĐT -> 20.000.000 - cọc 1.000.000 - giải ngân 14.000.000 = còn thu 5.000.000đ',
@@ -436,7 +448,7 @@ function main($config) {
     // ================================================================
     echo "\nBỔ SUNG - gọi thẳng Webhook qua HTTP (không qua trang giả lập)\n";
     // ================================================================
-    // Trang giả lập gọi hàm xử lý Webhook ngay trong máy chủ, nên 4 phép kiểm dưới đây
+    // Trang giả lập ngân hàng gọi hàm xử lý Webhook ngay trong máy chủ, nên các phép kiểm dưới đây
     // gửi gói tin tới đúng địa chỉ /webhooks/... như POS và ngân hàng thật sẽ làm.
     $secret = $config['WEBHOOK_SECRET'];
     $r = webhook('pos', ['event' => 'price_changed', 'sku' => 'RENO11-256-XANH', 'price' => 9400000], $secret);
@@ -451,10 +463,11 @@ function main($config) {
     // ---- Các lỗi đã sửa ở bản v1.0.1 ----
     echo "\nSỬA LỖI v1.0.1 - kiểm thử hồi quy cho các lỗi đã sửa\n";
     $now = variant_of(6, 'RENO11-256-XANH');
-    $r = post('/sim/pos', ['sku' => 'RENO11-256-XANH', 'price' => $now['price']]);
-    check('US1.2    Giả lập POS: giá không đổi thì không gửi sự kiện nào, không báo lỗi', $r['status'] === 200 && $r['data'] === []);
-    $r = post('/sim/pos', ['sku' => 'RENO11-256-XANH', 'price' => $now['price'], 'bad_signature' => true]);
-    check('AC1.2.2  Giả lập POS: gói tin sai chữ ký luôn được gửi và bị từ chối (401) dù giá không đổi', count((array) $r['data']) === 1 && $r['data'][0]['http_status'] === 401);
+    $r = post('/sim/pos', ['sku' => 'RENO11-256-XANH', 'price' => 1000, 'stock' => 0]);
+    check('US1.2    Trang giả lập không sửa được giá, tồn kho (404, dữ liệu không đổi)', $r['status'] === 404 && variant_of(6, 'RENO11-256-XANH') == $now);
+    $r = get('/sim/state');
+    $v = find($r['data']['variants'], 'sku', 'RENO11-256-XANH');
+    check('US1.2    POS giả lập hiện đúng giá, số lượng và không lộ giá nhập', $v['price'] === $now['price'] && $v['atp'] === $now['atp'] && strpos(json_encode($r['data']['variants']), 'cost_price') === false);
 
     $free = null;                                         // một mẫu máy đang còn hàng
     foreach (get('/products')['data'] as $p) {
@@ -668,7 +681,7 @@ function main($config) {
     $order = post('/orders', $orderInput);
     $sourcing = post('/sourcing-requests', ['sku' => 'PX9P-128-TRANG', 'name' => 'Khách Mới', 'phone' => '0900000078']);
     $apply = post('/installments/applications', ['sku' => 'PX9P-128-TRANG', 'name' => 'Khách Mới', 'phone' => '0900000078', 'cccd' => '012345678999',
-        'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6]);
+        'creditor' => 'HDSAISON', 'down_pct' => 30, 'term' => 6, 'consent' => true]);
     check('SP07     Ngừng kinh doanh (Marketing -> 403): gỡ khỏi Website, khách không đặt, không gửi tìm hàng, trả góp mới được',
         $r1['status'] === 403 && $r['status'] === 200 && !in_array($pid, array_column(get('/products')['data'], 'id'), true)
         && get("/products/$pid")['status'] === 404 && $quote['status'] === 400 && $order['status'] === 400
@@ -1052,6 +1065,251 @@ function main($config) {
         && strpos($details, $temp) === false && strpos($details, $codes[1]) === false);
 }
 
+// ================================================================
+// BỔ SUNG v1.9.0: hoàn hàng, bảo hành, doanh thu, giới hạn OTP, sao lưu và các lỗi về tiền vừa sửa
+// ================================================================
+function imei_moi() {
+    static $n = 356111000000000;
+    return (string) ++$n;
+}
+// Khách mua trực tiếp tại quầy: tạo hóa đơn, thu đủ tiền mặt, giao máy. Trả về đơn đã hoàn tất.
+function ban_tai_quay($sku, $phone, $imei, $cashier) {
+    $order = post('/cashier/orders', ['sku' => $sku, 'customer_name' => 'Khách Quầy', 'phone' => $phone], $cashier)['data'];
+    post("/orders/{$order['id']}/payments", ['method' => 'CASH', 'amount' => $order['remaining']], $cashier);
+    return post("/cashier/orders/{$order['id']}/complete", ['imeis' => [$imei]], $cashier)['data'];
+}
+// Đơn đi tỉnh đã cọc, Sale đã gọi, Kho đã bàn giao vận chuyển. Trả về đơn đang giao.
+function don_dang_giao($sku, $phone, $imei, $sale, $kho) {
+    $order = order_and_pay(['items' => [['sku' => $sku, 'qty' => 1]], 'customer_name' => 'Khách Tỉnh', 'phone' => $phone,
+        'delivery_type' => 'PROVINCE', 'address' => 'Đà Nẵng', 'accept_terms' => true]);
+    post("/orders/{$order['order_id']}/claim", [], $sale);
+    post("/orders/{$order['order_id']}/called", [], $sale);
+    post("/orders/{$order['order_id']}/shipments", ['imeis' => [$imei], 'packing_video_url' => 'https://drive.example/v.mp4', 'carrier' => 'GHTK', 'tracking_no' => 'GH1'], $kho);
+    return $order;
+}
+
+function main_v190($config, $pdo) {
+    // Các phép kiểm về quên mật khẩu ở trên đã đổi mật khẩu của vài tài khoản: đặt lại mật khẩu mẫu để dùng tiếp
+    foreach (['admin' => 'admin123', 'sale1' => '123456', 'kho1' => '123456', 'thungan1' => '123456'] as $username => $password) {
+        $pdo->prepare('UPDATE staff_user SET password_hash = ?, must_change_password = 0, temp_expires_at = NULL WHERE username = ?')
+            ->execute([password_hash($password, PASSWORD_BCRYPT), $username]);
+    }
+    $admin = login('admin', 'admin123');
+    $sale = login('sale1', '123456');
+    $kho = login('kho1', '123456');
+    $cashier = login('thungan1', '123456');
+    $sku = 'MI14-256-DEN';                                                   // máy dùng để thử, nhập thêm tồn để không bị hết giữa chừng
+    pos_stock($sku, 60);
+    $orderOf = function ($id) { return get("/orders/$id/public")['data']; };
+    $value = function ($sql) use ($pdo) { return $pdo->query($sql)->fetchColumn(); };
+
+    echo "\nHOÀN HÀNG - BR08, BR11 (bổ sung v1.9.0)\n";
+    $stock = variant_of(5, $sku)['atp'];
+    $imei1 = imei_moi();
+    $o1 = don_dang_giao($sku, '0900000901', $imei1, $sale, $kho);
+    $r = post("/orders/{$o1['order_id']}/returned", ['reason' => 'Khách từ chối nhận'], $kho);
+    check('HH01     Kho không được làm hoàn hàng, chỉ Sale và Chủ cửa hàng (403)', $r['status'] === 403);
+    $r = post("/orders/{$o1['order_id']}/returned", ['reason' => 'Khách từ chối nhận'], $sale);
+    check('HH02     Khách tỉnh từ chối nhận -> "Hoàn hàng", hoàn cọc trừ phí vận chuyển hai chiều 100.000đ',
+        $r['status'] === 200 && $r['data']['refund_amount'] === $o1['deposit_amount'] - 100000 && $orderOf($o1['order_id'])['status'] === 'HOAN_HANG');
+    check('HH03     Máy hoàn về được cộng lại vào tồn kho, Thu ngân có yêu cầu hoàn tiền, khách nhận tin nhắn',
+        variant_of(5, $sku)['atp'] === $stock && find(get('/cashier/refunds', $cashier)['data'], 'order_code', $o1['order_code'])['status'] === 'PENDING'
+        && has_message('0900000901', 'hoàn hàng'));
+    $o2 = don_dang_giao($sku, '0900000902', imei_moi(), $sale, $kho);
+    $r = post("/orders/{$o2['order_id']}/returned", ['reason' => 'Giao sai máy', 'shop_fault' => true], $sale);
+    check('HH04     Do lỗi của cửa hàng -> hoàn đủ tiền cọc', $r['data']['refund_amount'] === $o2['deposit_amount']);
+    $r1 = post("/orders/{$o2['order_id']}/returned", ['reason' => 'Bấm lại'], $sale);
+    $new = order_and_pay(['items' => [['sku' => $sku, 'qty' => 1]], 'customer_name' => 'Khách Mới', 'phone' => '0900000903', 'delivery_type' => 'PICKUP']);
+    $r2 = post("/orders/{$new['order_id']}/returned", ['reason' => 'Chưa giao'], $sale);
+    check('HH05     Đơn đã hoàn hàng hoặc chưa giao thì không hoàn hàng được (409)', $r1['status'] === 409 && $r2['status'] === 409);
+
+    echo "\nTIỀN VÀ IMEI - kiểm thử hồi quy cho các lỗi sửa ở v1.9.0\n";
+    $imei2 = imei_moi();
+    $sold = ban_tai_quay($sku, '0900000910', $imei2, $cashier);
+    $before = get('/admin/reports/profit', $admin)['data'];
+    $v = find(find(get('/admin/products', $admin)['data'], 'id', 5)['variants'], 'sku', $sku);
+    $new190 = $v;
+    $new190['cost_price'] = $v['cost_price'] + 1000000;
+    call('PUT', "/admin/products/5/variants/$sku", $new190, $admin);
+    $after = get('/admin/reports/profit', $admin)['data'];
+    call('PUT', "/admin/products/5/variants/$sku", array_merge($v, ['stock' => $new190['stock']]), $admin);
+    check('SL01     Sửa giá nhập sau khi bán không làm đổi lợi nhuận của đơn đã bán', $sold['status'] === 'HOAN_TAT' && $before['cost'] > 0 && $before === $after);
+    check('SL02     Giá nhập chốt trong đơn không lộ ra API của Sale và Thu ngân (BR06)',
+        strpos(json_encode([get('/admin/orders', $sale)['data'], $sold]), 'cost_price') === false);
+
+    $o = post('/cashier/orders', ['sku' => $sku, 'customer_name' => 'Khách QR', 'phone' => '0900000911'], $cashier)['data'];
+    $qr = post("/cashier/orders/{$o['id']}/qr", [], $cashier)['data'];
+    post("/orders/{$o['id']}/payments", ['method' => 'CASH', 'amount' => $o['remaining']], $cashier);
+    $r = post('/sim/bank', ['order_code' => $o['code'], 'amount' => $qr['amount']])['data'];
+    check('SL03     Đã thu đủ tiền mặt thì mã QR đang hiện hết hiệu lực, không thu hai lần',
+        $r['response']['status'] === 'unmatched' && $orderOf($o['id'])['remaining'] === 0);
+    $r = post("/cashier/orders/{$o['id']}/complete", ['imeis' => [$imei2]], $cashier);
+    check('SL04     IMEI đã bán ở đơn khác bị từ chối (409 IMEI_SOLD)', $r['status'] === 409 && $r['data']['error']['code'] === 'IMEI_SOLD');
+    $r = post("/cashier/orders/{$o['id']}/complete", ['imeis' => [$imei1]], $cashier);
+    check('SL05     Máy của đơn hoàn hàng bán lại được với chính IMEI đó', $r['status'] === 200 && $r['data']['status'] === 'HOAN_TAT');
+    $two = post('/orders', ['items' => [['sku' => $sku, 'qty' => 2]], 'customer_name' => 'Khách Hai Máy', 'phone' => '0900000912', 'delivery_type' => 'CITY', 'address' => 'Quận 1', 'pay_option' => 'FULL'])['data'];
+    $qr = post("/orders/{$two['order_id']}/payments/qr")['data'];
+    post('/sim/bank', ['order_code' => $two['order_code'], 'amount' => $qr['amount']]);
+    post("/orders/{$two['order_id']}/claim", [], $sale);
+    post("/orders/{$two['order_id']}/called", [], $sale);
+    $same = imei_moi();
+    $r = post("/orders/{$two['order_id']}/shipments", ['imeis' => [$same, $same], 'packing_video_url' => 'https://drive.example/v.mp4', 'carrier' => 'GHTK', 'tracking_no' => 'GH2'], $kho);
+    check('SL06     Hai máy trong một đơn không được trùng IMEI (400)', $r['status'] === 400);
+
+    // Trả góp: đơn bị hủy trong lúc chờ thẩm định, và đơn bị hủy sau khi hồ sơ đã duyệt
+    $apply = function ($phone) use ($sku) {
+        $order = order_and_pay(['items' => [['sku' => $sku, 'qty' => 1]], 'customer_name' => 'Khách Góp', 'phone' => $phone, 'delivery_type' => 'PICKUP']);
+        $app = post('/installments/applications', ['sku' => $sku, 'name' => 'Khách Góp', 'phone' => $phone, 'cccd' => '001203004567', 'creditor' => 'HOMECREDIT', 'down_pct' => 30,
+            'term' => 6, 'order_code' => $order['order_code'], 'consent' => true])['data'];
+        return [$order, $app];
+    };
+    list($o3, $app3) = $apply('0900000913');
+    post("/admin/orders/{$o3['order_id']}/cancel", ['reason' => 'Khách đổi ý'], $sale);
+    $r = call('PATCH', "/installments/applications/{$app3['application_id']}", ['status' => 'APPROVED'], $sale);
+    check('SL07     Không duyệt được hồ sơ trả góp của đơn đã hủy (409)', $r['status'] === 409 && $orderOf($o3['order_id'])['paid'] === $o3['deposit_amount']);
+    list($o4, $app4) = $apply('0900000914');
+    $r1 = call('PATCH', "/installments/applications/{$app4['application_id']}", ['status' => 'APPROVED'], $sale);
+    $r2 = post("/admin/orders/{$o4['order_id']}/cancel", ['reason' => 'Khách đổi ý'], $sale);
+    check('SL08     Hủy đơn đã duyệt trả góp: chỉ hoàn tiền cọc của khách, bỏ khoản giải ngân, báo TCTD dừng hồ sơ',
+        $r1['status'] === 200 && $r2['data']['refund_amount'] === $o4['deposit_amount'] && $orderOf($o4['order_id'])['paid'] === $o4['deposit_amount']
+        && $value("SELECT COUNT(*) FROM message_log WHERE channel = 'EMAIL' AND content LIKE '%{$o4['order_code']}%dừng giải ngân%'") == 1);
+
+    echo "\nGIỚI HẠN OTP VÀ YÊU CẦU TÌM HÀNG - UC11 luồng 2a, R10 (bổ sung v1.9.0)\n";
+    $phone = '0900000920';
+    ban_tai_quay($sku, $phone, imei_moi(), $cashier);
+    post('/orders/track/otp', ['phone' => $phone]);
+    $otp = otp_of($phone);
+    $wrong = $otp === '000000' ? '111111' : '000000';
+    $codes = [];
+    for ($i = 0; $i < 6; $i++) $codes[] = get("/orders/track?phone=$phone&otp=$wrong")['status'];
+    check('OT01     Nhập sai OTP 5 lần -> lần thứ 6 bị khóa (429)', $codes === [401, 401, 401, 401, 401, 429]);
+    check('OT02     Đang bị khóa thì mã đúng cũng không dùng được', get("/orders/track?phone=$phone&otp=$otp")['status'] === 429);
+    $pdo->exec("UPDATE login_attempt SET locked_until = '2020-01-01 00:00:00' WHERE account = 'otp:$phone'");          // giả như 15 phút đã trôi qua
+    check('OT03     Hết thời gian khóa thì tra cứu lại bình thường', get("/orders/track?phone=$phone&otp=$otp")['status'] === 200);
+    $codes = [];
+    for ($i = 0; $i < 5; $i++) $codes[] = post('/orders/track/otp', ['phone' => $phone])['status'];
+    check('OT04     Mỗi số nhận tối đa 5 mã trong 15 phút, mã thứ 6 bị từ chối (429)', $codes === [200, 200, 200, 200, 429]);
+    $soldOut = array_column($pdo->query('SELECT sku FROM product_variant')->fetchAll(), 'sku');
+    $codes = [];
+    foreach (array_slice($soldOut, 0, 6) as $s) {
+        $pdo->exec("INSERT INTO sourcing_request (sku, customer_name, phone, status, sla_deadline, created_at) SELECT '$s', 'Khách', '0900000921', 'NOT_FOUND', UTC_TIMESTAMP(), UTC_TIMESTAMP()
+                    FROM job_state WHERE (SELECT COUNT(*) FROM sourcing_request x WHERE x.phone = '0900000921') < 5");
+    }
+    pos_stock('IP15-128-HONG', 0);
+    $r = post('/sourcing-requests', ['sku' => 'IP15-128-HONG', 'name' => 'Khách', 'phone' => '0900000921']);
+    check('OT05     Số điện thoại đã gửi 5 yêu cầu tìm hàng trong 24 giờ thì yêu cầu tiếp theo bị từ chối (429)', $r['status'] === 429);
+
+    echo "\nUS5.3 - Tra cứu bảo hành (bổ sung v1.9.0)\n";
+    $phone = '0900000930';
+    $imei = imei_moi();
+    ban_tai_quay($sku, $phone, $imei, $cashier);
+    $r = get("/warranty?imei=$imei");
+    check('AC5.3.1  Tra bằng IMEI -> tên máy, ngày nhận, hạn bảo hành 12 tháng, còn hạn',
+        $r['status'] === 200 && count($r['data']) === 1 && $r['data'][0]['valid'] === true && strpos($r['data'][0]['product_name'], 'Xiaomi 14') !== false
+        && $r['data'][0]['warranty_until'] === date('Y-m-d', strtotime(gmdate('Y-m-d', time() + 7 * 3600) . ' +12 months')));
+    check('AC5.3.1  Kết quả tra bằng IMEI không lộ tên và số điện thoại khách', strpos(json_encode($r['data'], JSON_UNESCAPED_UNICODE), $phone) === false
+        && strpos(json_encode($r['data'], JSON_UNESCAPED_UNICODE), 'Khách Quầy') === false);
+    check('AC5.3.1  IMEI thiếu số -> 400, IMEI không do cửa hàng bán -> 404', get('/warranty?imei=12345')['status'] === 400 && get('/warranty?imei=999999999999999')['status'] === 404);
+    $r1 = get("/warranty?phone=$phone");
+    post('/orders/track/otp', ['phone' => $phone]);
+    $r2 = get("/warranty?phone=$phone&otp=" . otp_of($phone));
+    check('AC5.3.2  Tra bằng số điện thoại phải có OTP (thiếu -> 401, đúng -> danh sách máy đã mua)', $r1['status'] === 401 && $r2['status'] === 200 && array_column($r2['data'], 'imei') === [$imei]);
+    $r1 = post('/admin/repairs', ['imei' => $imei, 'issue' => 'Loa rè'], $sale);
+    $r2 = post('/admin/repairs', ['imei' => '999999999999999', 'issue' => 'Loa rè'], $kho);
+    $ticket = post('/admin/repairs', ['imei' => $imei, 'issue' => 'Loa rè'], $kho);
+    $r3 = post('/admin/repairs', ['imei' => $imei, 'issue' => 'Loa rè'], $kho);
+    check('AC5.3.3  Kho lập phiếu được; Sale -> 403, IMEI lạ -> 404, máy đang có phiếu -> 409',
+        $ticket['status'] === 201 && $ticket['data']['in_warranty'] === true && [$r1['status'], $r2['status'], $r3['status']] === [403, 404, 409]);
+    $url = '/admin/repairs/' . $ticket['data']['id'];
+    $skip = call('PATCH', $url, ['status' => 'DA_XONG', 'note' => 'Xong'], $kho);
+    call('PATCH', $url, ['status' => 'DANG_XU_LY'], $kho);
+    $seen = get("/warranty?imei=$imei")['data'][0]['repairs'][0];
+    check('AC5.3.3  Không nhảy cóc bước (409); khách thấy ngay tiến độ mới', $skip['status'] === 409 && $seen['status'] === 'DANG_XU_LY');
+    $noNote = call('PATCH', $url, ['status' => 'DA_XONG'], $kho);
+    $done = call('PATCH', $url, ['status' => 'DA_XONG', 'note' => 'Đã thay loa'], $kho);
+    check('AC5.3.4  Sửa xong phải ghi kết quả, hệ thống nhắn khách đến nhận máy (FR78)',
+        $noNote['status'] === 400 && $done['status'] === 200 && has_message($phone, 'xử lý xong', 'Đã thay loa'));
+    $pdo->exec("UPDATE order_item SET warranty_until = '2020-01-01' WHERE imei = '$imei'");
+    $late = post('/admin/repairs', ['imei' => $imei, 'issue' => 'Pin yếu'], $kho);
+    check('AC5.3.1  Máy hết hạn: khách thấy hết bảo hành, phiếu ghi rõ sửa có phí', get("/warranty?imei=$imei")['data'][0]['valid'] === false && $late['data']['in_warranty'] === false);
+
+    echo "\nUS6.2 - Báo cáo doanh thu (bổ sung v1.9.0)\n";
+    $today = gmdate('Y-m-d', time() + 7 * 3600);
+    $report = function ($from, $to, $group = 'day') use ($admin) { return get("/admin/reports/revenue?from=$from&to=$to&group_by=$group", $admin); };
+    foreach (get('/cashier/refunds', $cashier)['data'] as $refund) {
+        if ($refund['order_code'] === $o1['order_code']) post("/cashier/refunds/{$refund['id']}/done", [], $cashier);
+    }
+    $r = $report($today, $today)['data'];
+    check('AC6.2.1  Doanh thu thực thu = tổng các khoản đã xác nhận, không tính khoản chờ hoặc đã hủy',
+        $r['collected'] > 0 && $r['collected'] === (int) $value("SELECT SUM(COALESCE(received, amount)) FROM payment WHERE status = 'PAID'"));
+    check('AC6.2.1  Tổng theo ngày, theo kênh, theo cách thanh toán đều bằng doanh thu',
+        array_sum(array_column($r['by_period'], 'amount')) === $r['collected'] && array_sum($r['by_channel']) === $r['collected'] && array_sum($r['by_method']) === $r['collected']
+        && $r['by_channel']['QUAY'] > 0 && $r['by_channel']['ONLINE'] > 0);
+    check('AC6.2.1  Đơn hủy, hoàn hàng và số tiền đã hoàn thống kê riêng',
+        $r['returned'] === 2 && $r['cancelled'] === (int) $value("SELECT COUNT(*) FROM customer_order WHERE status = 'DA_HUY'")
+        && $r['refunded'] === (int) $value("SELECT SUM(amount) FROM refund WHERE status = 'DONE'"));
+    $remaining = 0;
+    foreach (get('/admin/orders', $admin)['data']['orders'] as $o) {
+        if (in_array($o['status'], ['THANH_TOAN_LECH', 'DA_COC', 'DA_THANH_TOAN', 'DA_XAC_NHAN', 'DA_DONG_GOI', 'DANG_GIAO'], true)) $remaining += $o['remaining'];
+    }
+    check('AC6.2.1  Còn phải thu tính theo BR09, có danh sách máy bán chạy', $r['remaining'] === $remaining && $r['top_products'][0]['sold'] >= $r['top_products'][1]['sold']);
+    // Giá trị biên: tiền về lúc 23:59:59 và 00:00:00 giờ Việt Nam phải vào hai ngày khác nhau
+    $ids = $pdo->query("SELECT id FROM payment WHERE status = 'PAID' ORDER BY id LIMIT 2")->fetchAll(PDO::FETCH_COLUMN);
+    $pdo->exec("UPDATE payment SET paid_at = '2026-03-10 16:59:59' WHERE id = {$ids[0]}");
+    $pdo->exec("UPDATE payment SET paid_at = '2026-03-10 17:00:00' WHERE id = {$ids[1]}");
+    $days = array_column($report('2026-03-10', '2026-03-11')['data']['by_period'], 'amount', 'period');
+    check('AC6.2.1  Khoản thu sát 0 giờ được tính đúng ngày theo giờ Việt Nam', $days['2026-03-10'] > 0 && $days['2026-03-11'] > 0);
+    $months = $report('2026-01-15', '2026-03-31', 'month')['data']['by_period'];
+    $empty = $report('2025-01-01', '2025-01-31')['data'];
+    check('AC6.2.1  Gộp theo tháng đủ các tháng trong kỳ; kỳ không có dữ liệu trả về 0', array_column($months, 'period') === ['2026-01', '2026-02', '2026-03'] && $empty['collected'] === 0 && $empty['orders'] === 0);
+    check('AC6.2.1  Vai trò khác Chủ cửa hàng nhận 403', get("/admin/reports/revenue?from=$today&to=$today", $sale)['status'] === 403 && get("/admin/reports/revenue?from=$today&to=$today", $cashier)['status'] === 403);
+    check('US6.2    Ngày sai, ngày bắt đầu sau ngày kết thúc, kỳ quá một năm -> 400',
+        $report('2026-02-31', $today)['status'] === 400 && $report('2026-03-02', '2026-03-01')['status'] === 400 && $report('2024-01-01', '2026-01-01')['status'] === 400);
+
+    echo "\nVẬN HÀNH - kiểm tra tình trạng, nhật ký, sao lưu và phục hồi (NFR04, NFR06, bổ sung v1.9.0)\n";
+    $r = get('/health');
+    check('VH01     /health báo hệ thống đang chạy, không trả thông tin nhạy cảm', $r['status'] === 200 && $r['data']['status'] === 'ok' && array_keys($r['data']) === ['status', 'version', 'time', 'last_job']);
+    $system = get('/admin/system', $admin)['data'];
+    check('VH02     Mỗi ngày tự sao lưu một bản, có ghi nhật ký', count($system['backups']) === 1 && strpos($system['backups'][0]['name'], $today) !== false
+        && find($system['logs'], 'message', 'Đã sao lưu CSDL tự động: ' . $system['backups'][0]['name'])['level'] === 'INFO');
+    $made = post('/admin/backups', [], $admin);
+    check('VH03     Chủ cửa hàng sao lưu ngay được; Sale không xem, không sao lưu, không tải được (403)',
+        $made['status'] === 201 && post('/admin/backups', [], $sale)['status'] === 403 && get('/admin/system', $sale)['status'] === 403 && get('/admin/backups/' . $made['data']['file'], $sale)['status'] === 403);
+    check('VH04     Không tải được tệp ngoài thư mục sao lưu bằng đường dẫn ../ (404)', get('/admin/backups/..%2F..%2Fconfig.php', $admin)['status'] === 404 && get('/admin/backups/config.php', $admin)['status'] === 404);
+
+    // Diễn tập phục hồi: nạp bản sao lưu vào một CSDL trống rồi so từng bảng với CSDL gốc
+    $copy = TEST_DB . '_phuchoi';
+    $file = TEST_BACKUP_DIR . '/' . $made['data']['file'];
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/database/restore.php') . ' ' . escapeshellarg($file) . ' ' . $copy . ' 2>&1', $output, $exit);
+    $different = [];
+    $skip = ['job_state', 'message_log', 'audit_log', 'app_log'];                 // các bảng này có thể vừa được ghi thêm sau lúc sao lưu
+    foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {
+        $a = $pdo->query("SELECT * FROM `$table`")->fetchAll(PDO::FETCH_ASSOC);
+        $b = $pdo->query("SELECT * FROM `$copy`.`$table`")->fetchAll(PDO::FETCH_ASSOC);
+        if (!in_array($table, $skip, true) && $a != $b) $different[] = $table;
+        if (in_array($table, $skip, true) && count($b) === 0) $different[] = $table;
+    }
+    $pdo->exec("DROP DATABASE IF EXISTS `$copy`");
+    check('VH05     Phục hồi bản sao lưu sang CSDL trống: mọi bảng đơn hàng, thanh toán, sản phẩm giống hệt bản gốc', $exit === 0 && $different === []);
+
+    $pdo->exec('RENAME TABLE voucher TO voucher_tam');                             // cố ý làm hỏng để xem lỗi được ghi lại thế nào
+    $r = post('/orders/quote', ['items' => [['sku' => $sku, 'qty' => 1]], 'phone' => '0900000930', 'voucher_code' => 'ABC']);
+    $pdo->exec('RENAME TABLE voucher_tam TO voucher');
+    $log = get('/admin/system', $admin)['data']['logs'][0];
+    check('VH06     Lỗi hệ thống: khách chỉ thấy câu báo chung, chi tiết nằm trong nhật ký mức ERROR',
+        $r['status'] === 500 && strpos($r['data']['error']['message'], 'voucher') === false && $log['level'] === 'ERROR' && strpos($log['message'], 'voucher') !== false);
+
+    // CSDL của bản v1.8.x (chưa có cột và bảng mới) được tự nâng cấp, dữ liệu cũ giữ nguyên
+    $count = $value('SELECT COUNT(*) FROM customer_order') . '/' . $value('SELECT COUNT(*) FROM payment');
+    foreach (['DROP TABLE repair_ticket', 'DROP TABLE app_log', 'ALTER TABLE customer_order DROP COLUMN channel', 'ALTER TABLE order_item DROP COLUMN cost_price, DROP INDEX idx_item_imei',
+              'ALTER TABLE payment DROP COLUMN paid_at', 'ALTER TABLE job_state DROP COLUMN backup_day'] as $sql) $pdo->exec($sql);
+    $r = get('/health');
+    check('VH07     CSDL của bản cũ được tự nâng cấp: giữ nguyên đơn và thanh toán, điền kênh bán, giá nhập, ngày thu tiền',
+        $r['status'] === 200 && $count === $value('SELECT COUNT(*) FROM customer_order') . '/' . $value('SELECT COUNT(*) FROM payment')
+        && $value("SELECT COUNT(*) FROM customer_order WHERE channel = 'QUAY'") > 0 && $value("SELECT COUNT(*) FROM payment WHERE status = 'PAID' AND paid_at IS NULL") == 0
+        && $value("SELECT COUNT(*) FROM order_item i JOIN customer_order o ON o.id = i.order_id WHERE o.status = 'HOAN_TAT' AND i.cost_price IS NULL") == 0);
+}
+
 // ---------------- Bật máy chủ thử nghiệm, chạy kiểm thử, tắt máy chủ ----------------
 try {
     $mysql = new PDO("mysql:host={$config['DB_HOST']};port={$config['DB_PORT']};charset=utf8mb4", $config['DB_USER'], $config['DB_PASS'],
@@ -1067,7 +1325,9 @@ $serverLog = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'mtm-test-server.log';
 $env = array_merge(getenv(), [
     'DB_NAME' => TEST_DB,
     'QR_EXPIRE_MINUTES' => '0.1', 'SALE_SLA_MINUTES' => '0.05', 'SOURCING_SLA_MINUTES' => '0.05', 'JOB_INTERVAL_SECONDS' => '1',
+    'BACKUP_DIR' => TEST_BACKUP_DIR,
 ]);
+array_map('unlink', glob(TEST_BACKUP_DIR . '/*.sql') ?: []);             // xóa bản sao lưu của lần kiểm thử trước
 $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . PORT, '-t', $ROOT . '/public', $ROOT . '/server.php'],
     [0 => ['file', $nowhere, 'r'], 1 => ['file', $nowhere, 'w'], 2 => ['file', $serverLog, 'w']], $pipes, $ROOT, $env);
 
@@ -1078,6 +1338,8 @@ try {
     }
     if ($i === 100) throw new Exception('Máy chủ thử nghiệm không khởi động được. Xem ' . $serverLog . ' và kiểm tra MySQL đã bật chưa.');
     main($config);
+    $mysql->exec('USE `' . TEST_DB . '`');
+    main_v190($config, $mysql);
 } catch (Throwable $e) {
     $failed++;
     echo "\nLỖI KHI CHẠY KIỂM THỬ: " . $e->getMessage() . "\n";

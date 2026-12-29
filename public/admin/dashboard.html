@@ -5,7 +5,7 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tổng quan - Quản trị Minh Trí Mobile</title>
-  <link rel="stylesheet" href="../css/style.css?v=1.8.2">
+  <link rel="stylesheet" href="../css/style.css?v=1.9.0">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 </head>
 <body>
@@ -18,6 +18,23 @@
     <section class="panel">
       <h2>Kết quả kinh doanh (đơn đã hoàn tất)</h2>
       <div class="sum" id="profit" style="max-width:420px"></div>
+      <p style="margin:14px 0 0"><a href="revenue.html">Xem báo cáo doanh thu theo thời gian</a></p>
+    </section>
+
+    <!-- Theo dõi vận hành (v1.9.0): tình trạng, sao lưu, nhật ký hệ thống (NFR04, NFR06) -->
+    <section class="panel">
+      <div class="row spread">
+        <h2 style="margin:0">Vận hành hệ thống</h2>
+        <button type="button" class="btn small" onclick="backupNow()">Sao lưu ngay</button>
+      </div>
+      <p class="small muted" id="systemInfo" style="margin-top:8px"></p>
+      <div id="warnings"></div>
+      <h3>Bản sao lưu dữ liệu</h3>
+      <p class="small muted">Hệ thống tự sao lưu mỗi ngày và giữ 7 bản gần nhất. Nên tải một bản về máy mỗi tuần, vì host hỏng thì bản trên host cũng mất.
+        Tệp có số điện thoại của khách: cất ở nơi riêng tư, không gửi cho người ngoài.</p>
+      <div class="table-wrap"><table id="backups"></table></div>
+      <details style="margin-top:14px"><summary><b>Nhật ký hệ thống</b> <span class="small muted">50 dòng mới nhất</span></summary>
+        <div class="table-wrap" style="margin-top:8px"><table id="logs"></table></div></details>
     </section>
 
     <section class="panel">
@@ -32,8 +49,8 @@
     </section>
   </main>
 
-  <script src="../js/common.js?v=1.8.2"></script>
-  <script src="../js/admin.js?v=1.8.2"></script>
+  <script src="../js/common.js?v=1.9.0"></script>
+  <script src="../js/admin.js?v=1.9.0"></script>
   <script>
     async function load() {
       try {
@@ -41,8 +58,11 @@
         $('profit').innerHTML = `
           <span>Số đơn hoàn tất</span><b>${p.orders}</b>
           <span>Doanh thu tiền hàng</span><span class="price">${money(p.revenue)}</span>
-          <span>Giá vốn</span><span>${money(p.cost)}</span>
+          ${p.discount ? `<span>Giảm giá voucher</span><span>-${money(p.discount)}</span>` : ''}
+          <span>Giá vốn (giá nhập lúc xuất kho)</span><span>${money(p.cost)}</span>
           <span class="total">Lợi nhuận gộp</span><span class="total">${money(p.gross_profit)}</span>`;
+
+        await loadSystem();
 
         const sync = await api('/admin/sync-logs');
         $('sync').innerHTML = '<tr><th>Thời gian</th><th>Nguồn</th><th>Sự kiện</th><th>Kết quả</th><th>Chi tiết</th></tr>' +
@@ -59,6 +79,48 @@
         show('message', 'bad', err.message);
       }
     }
+
+    // ---------------- Vận hành hệ thống ----------------
+    const LOG_COLOR = { INFO: 'ok', WARN: 'warn', ERROR: 'bad' };
+    async function loadSystem() {
+      const s = await api('/admin/system');
+      $('systemInfo').textContent = `Phiên bản ${s.version}, PHP ${s.php}, MySQL ${s.mysql}. Tác vụ nền chạy lần cuối ${time(s.last_job)}. `
+        + (s.errors_24h ? `Có ${s.errors_24h} lỗi trong 24 giờ qua, xem ở nhật ký hệ thống.` : 'Không có lỗi trong 24 giờ qua.');
+
+      const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+      if (location.protocol !== 'https:' && !local) {
+        s.warnings.unshift('Trang đang chạy bằng http nên mật khẩu đi trên mạng không được mã hóa. Cài chứng chỉ SSL trong trang quản lý host rồi mở bằng https.');
+      }
+      $('warnings').innerHTML = s.warnings.length === 0 ? '' :
+        `<div class="notice warn"><b>Cần xử lý trước khi bán thật</b><ul class="terms">${s.warnings.map((w) => `<li>${esc(w)}</li>`).join('')}</ul></div>`;
+
+      $('backups').innerHTML = s.backups.length === 0
+        ? '<tr><td class="muted">Chưa có bản sao lưu nào.</td></tr>'
+        : '<tr><th>Tệp</th><th>Thời gian</th><th class="num">Dung lượng</th><th></th></tr>' +
+          s.backups.map((b) => `<tr><td>${esc(b.name)}</td><td>${time(b.created_at)}</td><td class="num">${Math.ceil(b.size / 1024)} KB</td>
+            <td><button class="btn small outline" onclick="downloadBackup('${esc(b.name)}')">Tải về</button></td></tr>`).join('');
+
+      $('logs').innerHTML = '<tr><th>Thời gian</th><th>Mức</th><th>Nội dung</th></tr>' +
+        s.logs.map((l) => `<tr><td>${time(l.ts)}</td><td><span class="tag ${LOG_COLOR[l.level]}">${esc(l.level)}</span></td><td>${esc(l.message)}</td></tr>`).join('');
+    }
+
+    async function backupNow() {
+      try {
+        const r = await api('/admin/backups', 'POST');
+        await loadSystem();
+        alert('Đã sao lưu: ' + r.file);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // API này trả về tệp chứ không phải JSON nên không dùng hàm api() được, phải tự gắn token
+    async function downloadBackup(name) {
+      const response = await fetch(`${API}/admin/backups/${encodeURIComponent(name)}`, { headers: { Authorization: 'Bearer ' + session.getItem('token') } });
+      if (!response.ok) return alert('Không tải được bản sao lưu. Hãy tải lại trang rồi thử lại.');
+      saveFile(await response.blob(), name);
+    }
+
     load();
   </script>
 </body>

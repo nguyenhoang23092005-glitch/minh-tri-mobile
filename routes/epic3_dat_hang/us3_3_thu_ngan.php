@@ -20,7 +20,7 @@ route('POST', '/cashier/orders', function ($req) {
     $orderId = create_order(
         ['items' => [['sku' => str($body, 'sku'), 'qty' => 1]], 'customer_name' => str($body, 'customer_name'),
          'phone' => str($body, 'phone'), 'delivery_type' => 'PICKUP'],
-        ['staff' => true, 'actor' => $user['username'], 'note' => 'Bán trực tiếp tại quầy']);
+        ['staff' => true, 'channel' => 'QUAY', 'actor' => $user['username'], 'note' => 'Bán trực tiếp tại quầy']);
     http_response_code(201);
     return get_order($orderId);
 });
@@ -52,8 +52,9 @@ route('POST', '/orders/:id/payments', function ($req) {
         if (in_array($order['status'], ['HOAN_TAT', 'DA_HUY', 'HOAN_HANG'], true)) throw new AppError(409, 'INVALID_STATE', 'Đơn đã kết thúc');
         counter_payable($order);
 
-        db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at) VALUES (?, ?, ?, 'PAID', ?, ?)",
-            [$order['id'], $method, $amount, $ref, now()]);
+        db_run("INSERT INTO payment (order_id, method, amount, status, ref, created_at, paid_at) VALUES (?, ?, ?, 'PAID', ?, ?, ?)",
+            [$order['id'], $method, $amount, $ref, now(), now()]);
+        cancel_pending_qr($order['id']);          // mã QR đang hiện cho khách tính theo số tiền cũ nên không dùng được nữa
         audit($user['username'], 'PAYMENT', $order['code'], "$method " . vnd($amount));
         http_response_code(201);
         return get_order($order['id']);
@@ -82,7 +83,7 @@ route('POST', '/cashier/orders/:id/complete', function ($req) {
 
         if ($order['delivery_type'] !== 'PICKUP') throw new AppError(409, 'INVALID_STATE', 'Đơn giao tận nơi do Kho đóng gói và bàn giao vận chuyển');
         if ($order['remaining'] > 0) throw new AppError(422, 'AMOUNT_MISMATCH', 'Còn phải thu ' . vnd($order['remaining']) . ', chưa thể hoàn tất');
-        if (!valid_imeis($imeis, $order)) throw new AppError(400, 'VALIDATION_ERROR', 'Cần quét IMEI 15 chữ số cho từng máy trong đơn');
+        check_imeis($imeis, $order);
         if (in_array($order['status'], ['DA_COC', 'DA_THANH_TOAN'], true)) {
             // BR11: đơn phải qua bước Sale gọi xác nhận rồi mới giao máy
             throw new AppError(409, 'INVALID_STATE', 'Sale chưa gọi xác nhận đơn này. Nhờ Sale bấm "Đã gọi xác nhận" ở trang Đơn hàng rồi hoàn tất lại');

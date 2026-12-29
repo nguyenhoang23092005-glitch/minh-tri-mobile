@@ -47,10 +47,27 @@ function expire_sourcing_requests() {
     }
 }
 
+// 4. NFR06: mỗi ngày một bản sao lưu CSDL (v1.9.0)
+function daily_backup() {
+    $today = vn_day(now());
+    // Đánh dấu trước, sao lưu sau (giống việc nhắc SLA ở trên): mỗi ngày chỉ một yêu cầu đánh dấu được và làm việc này.
+    // Nếu sao lưu lỗi thì ngày đó chỉ báo một lần, không thử lại liên tục mỗi 10 giây.
+    $myTurn = db_run('UPDATE job_state SET backup_day = ? WHERE id = 1 AND (backup_day IS NULL OR backup_day < ?)', [$today, $today]);
+    if ($myTurn !== 1) return;
+    try {
+        $file = backup_database();
+        app_log('INFO', "Đã sao lưu CSDL tự động: $file");
+    } catch (Throwable $e) {
+        app_log('ERROR', 'Sao lưu CSDL tự động thất bại: ' . $e->getMessage());
+        notify('TELEGRAM', 'Chủ cửa hàng', 'CẢNH BÁO: sao lưu CSDL hôm nay thất bại. Mở trang Tổng quan để xem lỗi và sao lưu lại');
+    }
+}
+
 function run_jobs() {
     expire_holds();
     escalate_late_orders();
     expire_sourcing_requests();
+    daily_backup();
 }
 
 // Gọi ở đầu mỗi yêu cầu API. Bảng job_state lưu thời điểm chạy job gần nhất.
@@ -63,6 +80,6 @@ function run_jobs_if_due() {
         if ($myTurn === 1) run_jobs();
     } catch (Throwable $e) {
         if ($e instanceof AppError && $e->errorCode === 'DB_UNAVAILABLE') throw $e;     // chưa kết nối được MySQL: báo cho người dùng
-        error_log('Minh Tri Mobile - loi job nen: ' . $e->getMessage());                // lỗi khác của job không được làm hỏng yêu cầu đang xử lý
+        app_log('ERROR', 'Lỗi tác vụ nền: ' . $e->getMessage());                        // lỗi khác của job không được làm hỏng yêu cầu đang xử lý
     }
 }
