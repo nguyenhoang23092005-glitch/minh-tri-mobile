@@ -91,6 +91,15 @@ function webhook($name, $payload, $secret, $age = 0, $signed = true) {
     $ch = request('POST', '/webhooks/' . $name, $body, $headers);
     return result($ch, curl_exec($ch));
 }
+// Đóng vai phần mềm POS: báo giá hoặc tồn kho mới của một SKU
+function pos_price($sku, $price, $secret = null) {
+    global $config;
+    return webhook('pos', ['event' => 'price_changed', 'sku' => $sku, 'price' => $price], $secret ?? $config['WEBHOOK_SECRET']);
+}
+function pos_stock($sku, $stock) {
+    global $config;
+    return webhook('pos', ['event' => 'stock_changed', 'sku' => $sku, 'stock' => $stock], $config['WEBHOOK_SECRET']);
+}
 
 // ---------------- Hàm phụ ----------------
 function login($username, $password) {
@@ -182,23 +191,23 @@ function main($config) {
     // ---- US1.2 / AC1.2.1, AC1.2.2 ----
     $orderA = post('/orders', ['items' => [['sku' => 'IP15PM-256-TN', 'qty' => 1]], 'customer_name' => 'Khách A', 'phone' => '0900000001', 'delivery_type' => 'PICKUP', 'pay_option' => 'FULL'])['data'];
     $t0 = microtime(true);
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 24500000]);
+    $r = pos_price('IP15PM-256-TN', 24500000);
     $priceNow = variant_of(1, 'IP15PM-256-TN')['price'];
-    check('AC1.2.1  Đổi giá trên POS -> Website cập nhật (' . ms($t0) . ' ms, yêu cầu dưới 5 giây)', $r['data'][0]['http_status'] === 200 && $priceNow === 24500000 && ms($t0) < 5000);
+    check('AC1.2.1  Đổi giá trên POS -> Website cập nhật (' . ms($t0) . ' ms, yêu cầu dưới 5 giây)', $r['status'] === 200 && $priceNow === 24500000 && ms($t0) < 5000);
     $r = get("/orders/{$orderA['order_id']}/public");
     check('AC1.2.1  Đơn đã tạo vẫn giữ giá 25.000.000đ (BR07)', $r['data']['total'] === 25000000);
     $r = get('/admin/sync-logs', $admin);
     $logged = false;
     foreach ($r['data'] as $l) $logged = $logged || ($l['event'] === 'price_changed' && $l['status'] === 'OK');
     check('FR09     Có ghi Sync Log cho lần đổi giá', $logged);
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 1000, 'bad_signature' => true]);
-    check('AC1.2.2  Webhook POS sai chữ ký bị từ chối (401), giá không đổi', $r['data'][0]['http_status'] === 401 && variant_of(1, 'IP15PM-256-TN')['price'] === 24500000);
+    $r = pos_price('IP15PM-256-TN', 1000, 'khoa-gia-mao');
+    check('AC1.2.2  Webhook POS sai chữ ký bị từ chối (401), giá không đổi', $r['status'] === 401 && variant_of(1, 'IP15PM-256-TN')['price'] === 24500000);
     check('AC1.2.2  Có cảnh báo gửi Chủ cửa hàng', has_message('Chủ cửa hàng', 'Webhook POS sai chữ ký'));
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 0]);
-    check('AC1.2.2  Giá <= 0 bị từ chối (400 VALIDATION_ERROR)', $r['data'][0]['http_status'] === 400 && $r['data'][0]['response']['error']['code'] === 'VALIDATION_ERROR');
-    $r = post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'stock' => -1]);
-    check('AC1.2.2  Tồn kho âm bị từ chối (400)', $r['data'][0]['http_status'] === 400);
-    post('/sim/pos', ['sku' => 'IP15PM-256-TN', 'price' => 25000000]);
+    $r = pos_price('IP15PM-256-TN', 0);
+    check('AC1.2.2  Giá <= 0 bị từ chối (400 VALIDATION_ERROR)', $r['status'] === 400 && $r['data']['error']['code'] === 'VALIDATION_ERROR');
+    $r = pos_stock('IP15PM-256-TN', -1);
+    check('AC1.2.2  Tồn kho âm bị từ chối (400)', $r['status'] === 400);
+    pos_price('IP15PM-256-TN', 25000000);
 
     // ---- US1.4 / AC1.4.1 ----
     $r = call('PUT', '/admin/products/6/content', ['description' => 'Mô tả mới do Marketing cập nhật'], $mkt);
@@ -286,7 +295,7 @@ function main($config) {
 
     // ---- US1.3 / AC1.3.1 - AC1.3.4 ----
     $t0 = microtime(true);
-    post('/sim/pos', ['sku' => 'IP15-128-HONG', 'stock' => 0]);
+    pos_stock('IP15-128-HONG', 0);
     $r = variant_of(2, 'IP15-128-HONG');
     check('AC1.3.1  POS bán máy cuối -> nhãn đổi sang "Tạm hết", hiện nút tìm nguồn hàng (' . ms($t0) . ' ms)', $r['atp'] === 0 && strpos($r['stock_label'], 'Tạm hết') === 0);
     $r = post('/sourcing-requests', ['sku' => 'IP15PM-256-TN', 'name' => 'Khách', 'phone' => '0901111111']);
@@ -439,7 +448,7 @@ function main($config) {
     // ================================================================
     echo "\nBỔ SUNG - gọi thẳng Webhook qua HTTP (không qua trang giả lập)\n";
     // ================================================================
-    // Trang giả lập gọi hàm xử lý Webhook ngay trong máy chủ, nên 4 phép kiểm dưới đây
+    // Trang giả lập ngân hàng gọi hàm xử lý Webhook ngay trong máy chủ, nên các phép kiểm dưới đây
     // gửi gói tin tới đúng địa chỉ /webhooks/... như POS và ngân hàng thật sẽ làm.
     $secret = $config['WEBHOOK_SECRET'];
     $r = webhook('pos', ['event' => 'price_changed', 'sku' => 'RENO11-256-XANH', 'price' => 9400000], $secret);
@@ -454,10 +463,11 @@ function main($config) {
     // ---- Các lỗi đã sửa ở bản v1.0.1 ----
     echo "\nSỬA LỖI v1.0.1 - kiểm thử hồi quy cho các lỗi đã sửa\n";
     $now = variant_of(6, 'RENO11-256-XANH');
-    $r = post('/sim/pos', ['sku' => 'RENO11-256-XANH', 'price' => $now['price']]);
-    check('US1.2    Giả lập POS: giá không đổi thì không gửi sự kiện nào, không báo lỗi', $r['status'] === 200 && $r['data'] === []);
-    $r = post('/sim/pos', ['sku' => 'RENO11-256-XANH', 'price' => $now['price'], 'bad_signature' => true]);
-    check('AC1.2.2  Giả lập POS: gói tin sai chữ ký luôn được gửi và bị từ chối (401) dù giá không đổi', count((array) $r['data']) === 1 && $r['data'][0]['http_status'] === 401);
+    $r = post('/sim/pos', ['sku' => 'RENO11-256-XANH', 'price' => 1000, 'stock' => 0]);
+    check('US1.2    Trang giả lập không sửa được giá, tồn kho (404, dữ liệu không đổi)', $r['status'] === 404 && variant_of(6, 'RENO11-256-XANH') == $now);
+    $r = get('/sim/state');
+    $v = find($r['data']['variants'], 'sku', 'RENO11-256-XANH');
+    check('US1.2    POS giả lập hiện đúng giá, số lượng và không lộ giá nhập', $v['price'] === $now['price'] && $v['atp'] === $now['atp'] && strpos(json_encode($r['data']['variants']), 'cost_price') === false);
 
     $free = null;                                         // một mẫu máy đang còn hàng
     foreach (get('/products')['data'] as $p) {
@@ -1089,7 +1099,7 @@ function main_v190($config, $pdo) {
     $kho = login('kho1', '123456');
     $cashier = login('thungan1', '123456');
     $sku = 'MI14-256-DEN';                                                   // máy dùng để thử, nhập thêm tồn để không bị hết giữa chừng
-    post('/sim/pos', ['sku' => $sku, 'stock' => 60]);
+    pos_stock($sku, 60);
     $orderOf = function ($id) { return get("/orders/$id/public")['data']; };
     $value = function ($sql) use ($pdo) { return $pdo->query($sql)->fetchColumn(); };
 
@@ -1185,7 +1195,7 @@ function main_v190($config, $pdo) {
         $pdo->exec("INSERT INTO sourcing_request (sku, customer_name, phone, status, sla_deadline, created_at) SELECT '$s', 'Khách', '0900000921', 'NOT_FOUND', UTC_TIMESTAMP(), UTC_TIMESTAMP()
                     FROM job_state WHERE (SELECT COUNT(*) FROM sourcing_request x WHERE x.phone = '0900000921') < 5");
     }
-    post('/sim/pos', ['sku' => 'IP15-128-HONG', 'stock' => 0]);
+    pos_stock('IP15-128-HONG', 0);
     $r = post('/sourcing-requests', ['sku' => 'IP15-128-HONG', 'name' => 'Khách', 'phone' => '0900000921']);
     check('OT05     Số điện thoại đã gửi 5 yêu cầu tìm hàng trong 24 giờ thì yêu cầu tiếp theo bị từ chối (429)', $r['status'] === 429);
 

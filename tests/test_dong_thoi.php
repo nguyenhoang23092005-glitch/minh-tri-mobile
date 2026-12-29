@@ -19,12 +19,12 @@ $BASE = rtrim($argv[1] ?? 'http://localhost/minh-tri-mobile-php', '/') . '/api/v
 const CUSTOMERS = 30;
 const SKU = 'IP15PM-512-TN';
 
-function request($method, $url, $body = null) {
+function request($method, $url, $body = null, $headers = []) {
     global $BASE;
     $ch = curl_init($BASE . $url);
     curl_setopt_array($ch, [
         CURLOPT_CUSTOMREQUEST => $method,
-        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_HTTPHEADER => array_merge(['Content-Type: application/json'], $headers),
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 60,
     ]);
@@ -35,6 +35,19 @@ function call($method, $url, $body = null) {
     $ch = request($method, $url, $body);
     $text = curl_exec($ch);
     return ['status' => curl_getinfo($ch, CURLINFO_HTTP_CODE), 'data' => json_decode((string) $text, true)];
+}
+// Đóng vai phần mềm POS: gửi gói tin có chữ ký báo tồn kho mới
+function pos_stock($sku, $stock) {
+    $secret = (require dirname(__DIR__) . '/config.php')['WEBHOOK_SECRET'];
+    $body = ['event' => 'stock_changed', 'sku' => $sku, 'stock' => $stock];
+    $time = (string) time();
+    $signature = hash_hmac('sha256', $time . '.' . json_encode($body), $secret);
+    $ch = request('POST', '/webhooks/pos', $body, ['X-Timestamp: ' . $time, 'X-Signature: sha256=' . $signature]);
+    curl_exec($ch);
+    if (curl_getinfo($ch, CURLINFO_HTTP_CODE) !== 200) {
+        echo "Website không nhận gói tin POS. Khóa WEBHOOK_SECRET của script và của Website phải giống nhau.\n";
+        exit(1);
+    }
 }
 function variant() {
     $state = call('GET', '/sim/state')['data'];
@@ -47,7 +60,7 @@ function variant() {
 
 // 1. Đặt tồn kho trên POS sao cho tồn khả dụng (ATP) của mẫu máy đúng bằng 1
 $v = variant();
-call('POST', '/sim/pos', ['sku' => SKU, 'stock' => $v['stock'] - $v['atp'] + 1]);
+pos_stock(SKU, $v['stock'] - $v['atp'] + 1);
 echo SKU . ': tồn khả dụng trước khi thử = ' . variant()['atp'] . "\n";
 
 // 2. Mỗi khách tạo một đơn (chưa giữ hàng)

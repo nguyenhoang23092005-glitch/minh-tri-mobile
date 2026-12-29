@@ -25,6 +25,7 @@ Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứ
 
 **Cải tiến**
 
+- Trang giả lập, phần "Phần mềm POS": bỏ chức năng đổi giá và tồn kho (trước đây ai mở trang cũng đổi được), bỏ API `POST /sim/pos`. Nay chỉ tìm máy theo tên, dung lượng, màu, mã SKU để xem giá và số lượng. Giá và tồn kho do Chủ cửa hàng sửa ở trang Sản phẩm. Webhook có chữ ký `POST /webhooks/pos` giữ nguyên để nối POS thật.
 - Danh sách đơn hàng: 200 đơn cần hơn 1.000 câu truy vấn, nay còn 3 câu.
 - Mã OTP tách riêng `services/order_otp.php`; phần chung của hủy đơn và hoàn hàng gom vào `refund_order()`.
 - CSDL: cột mới `customer_order.channel`, `order_item.cost_price`, `payment.paid_at`, `job_state.backup_day`; bảng mới `app_log`, `repair_ticket`. CSDL của bản cũ tự nâng cấp ở lần mở web đầu tiên, dữ liệu giữ nguyên.

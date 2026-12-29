@@ -144,7 +144,7 @@ Mở sẵn 3 tab: Website, trang quản trị và trang giả lập.
 
 **Sprint 1 – Danh mục, đồng bộ POS, phân quyền**
 1. Trang chủ: lọc theo hãng, giá, dung lượng, tình trạng. Mở iPhone 15 Pro Max, bấm các phiên bản để thấy giá và màu đổi theo (US1.1).
-2. Trang giả lập → "Phần mềm POS": đổi giá một biến thể rồi bấm "Cập nhật trên POS". Trang sản phẩm tự đổi giá sau tối đa 3 giây (US1.2). Tích "chữ ký sai" để thấy gói tin bị từ chối (401).
+2. Trang giả lập → "Phần mềm POS": gõ tên máy, dung lượng hoặc màu để xem giá và số lượng; nhân viên không sửa được. Việc Website nhận giá, tồn kho từ POS qua Webhook (US1.2) xem ở kết quả `php tests/test_ac.php`, các dòng AC1.2.1, AC1.2.2.
 3. Đăng nhập `sale1` → Sản phẩm: không có cột giá nhập. Đăng nhập `admin`: có giá nhập và lợi nhuận gộp (US6.1).
 4. Đăng nhập `mkt1` → Sản phẩm → "Sửa nội dung hiển thị" (US1.4).
 
@@ -152,7 +152,7 @@ Mở sẵn 3 tab: Website, trang quản trị và trang giả lập.
 1. Mua một máy, chọn "Giao ngoại thành / đi tỉnh": hệ thống tự tính cọc 5% và yêu cầu tích đồng ý quy định đồng kiểm (US3.1).
 2. Ở trang mã QR, sang trang giả lập → "Ngân hàng" → "Chuyển khoản". Trang thanh toán tự chuyển sang "Đặt cọc thành công" (US3.2). Thử "Gửi lặp giao dịch vừa rồi" (không ghi trùng) hoặc sửa số tiền để thấy "Thanh toán lệch".
 3. Cột "Tin nhắn đã gửi" có thông báo ĐƠN MỚI. Đăng nhập `sale1` → Đơn hàng → "Nhận xử lý đơn" → "Đã gọi xác nhận"; đăng nhập `sale2` ở một thẻ khác sẽ không nhận được cùng đơn (US5.1).
-4. Trên POS giả lập đặt tồn kho một biến thể về 0 (hoặc mở iPhone 15 Xanh lá): nút mua đổi thành "Yêu cầu tìm nguồn hàng nhanh". Gửi yêu cầu rồi đăng nhập `kho1` → Tìm nguồn hàng để trả kết quả (US1.3).
+4. Đăng nhập `admin` → Sản phẩm, sửa tồn kho một biến thể về 0 (hoặc mở iPhone 15 Xanh lá): nút mua đổi thành "Yêu cầu tìm nguồn hàng nhanh". Gửi yêu cầu rồi đăng nhập `kho1` → Tìm nguồn hàng để trả kết quả (US1.3).
 5. Trang Tra cứu đơn hàng: nhập SĐT đặt hàng, lấy OTP ở cột tin nhắn của trang giả lập, xem tiến trình và hủy đơn (US3.4).
 
 **Sprint 3 – Trả góp, thu ngân, đóng gói**
@@ -208,7 +208,7 @@ routes/                API chia theo Epic, mỗi User Story một file (xem bả
   epic6_phan_quyen/    Epic 6: đăng nhập, phân quyền, báo cáo lợi nhuận và doanh thu, nhật ký
   bo_sung/             Chức năng bổ sung ngoài 6 Epic: tài khoản khách hàng (v1.1.0), quản lý nhân viên (v1.2.0),
                        quản lý sản phẩm (v1.3.0), đăng nhập chung và lấy lại mật khẩu (v1.7.0), vận hành (v1.9.0)
-  simulator.php        Bộ giả lập POS và ngân hàng (công cụ demo, không thuộc Epic nào)
+  simulator.php        Tra giá, tồn kho như trên POS; giả lập ngân hàng (công cụ demo, không thuộc Epic nào)
 public/                Thư mục duy nhất trình duyệt truy cập được
   .htaccess            Apache: giao api/v1/... cho api/index.php
   api/index.php        Điểm vào của mọi API: nạp route, chạy job, trả JSON, xử lý lỗi chung
@@ -248,7 +248,7 @@ tests/
 | - | `bo_sung/quan_ly_san_pham.php` | bổ sung v1.3.0 | `POST /admin/products`, `POST /admin/products/:id/variants`, `PUT /admin/products/:id/variants/:sku` (v1.8.0), `DELETE /admin/products/:id/variants/:sku`, `DELETE /admin/products/:id`, `PATCH /admin/products/:id/status` |
 | - | `bo_sung/dang_nhap.php` | bổ sung v1.7.0 | `POST /auth/login-any`, `POST /customers/password/otp`, `POST /customers/password/reset`, `POST /auth/forgot`, `GET /admin/password-requests`, `POST /admin/password-requests/:id/approve`, `POST /admin/password-requests/:id/reject`, `POST /auth/change-password`, `GET/POST /admin/recovery-codes`, `POST /auth/recover` |
 | - | `bo_sung/van_hanh.php` | bổ sung v1.9.0 | `GET /health`, `GET /admin/system`, `POST /admin/backups`, `GET /admin/backups/:file` |
-| - | `simulator.php` | công cụ demo | `POST /sim/pos`, `POST /sim/bank` |
+| - | `simulator.php` | công cụ demo | `GET /sim/state`, `GET /sim/messages`, `POST /sim/bank` |
 
 Epic 4 (khuyến mãi, Pre-order) và story US2.4 (thu cũ đổi mới) thuộc Phase 2, chưa làm nên chưa có file. Thư mục `services/` chứa nghiệp vụ mà nhiều Epic cùng dùng (tồn kho, tạo đơn, máy trạng thái, thông báo) nên không chia theo Epic.
 
@@ -260,7 +260,7 @@ Mọi API có tiền tố `/api/v1`. Lỗi trả về theo một định dạng:
 
 | Hệ thống thật | Trong đồ án | Thay bằng hệ thống thật như thế nào |
 |---|---|---|
-| Phần mềm POS | `routes/simulator.php` ký gói tin HMAC rồi đưa vào hàm xử lý của `POST /webhooks/pos` | Cấu hình POS gọi `POST /api/v1/webhooks/pos` với cùng khóa bí mật |
+| Phần mềm POS | Trang giả lập chỉ để tìm máy, xem giá và tồn kho. `POST /webhooks/pos` đã làm xong, được `tests/test_ac.php` gọi thử bằng gói tin có chữ ký | Cấu hình POS gọi `POST /api/v1/webhooks/pos` với cùng khóa bí mật |
 | Ngân hàng / VietQR | Mã QR mô phỏng; trang giả lập đưa gói tin vào hàm xử lý của `POST /webhooks/bank` | Đăng ký dịch vụ báo biến động số dư gọi `POST /api/v1/webhooks/bank`, sinh mã VietQR chuẩn Napas |
 | Telegram, Zalo, SMS, Email | Hàm `notify()` ghi vào bảng `message_log`, xem ở trang giả lập | Sửa một hàm `notify()` trong `services/log.php` để gọi API của từng kênh |
 | Tổ chức tín dụng | Sale cập nhật kết quả thẩm định thay cho TCTD | Thêm API/Email nhận kết quả từ TCTD |
@@ -291,7 +291,7 @@ Tắt trang giả lập khi triển khai thật: đặt biến môi trường `E
 | OTP tra cứu đơn, bảo hành | Lưu ở 2 cột `otp_code`, `otp_expires_at` của bảng `customer_order`, hiệu lực 5 phút; sai 5 lần thì khóa 15 phút, mỗi số nhận tối đa 5 mã trong 15 phút (`services/order_otp.php`) |
 | Lợi nhuận gộp | Giá nhập được chốt vào từng máy lúc xuất kho (`order_item.cost_price`), nên sửa giá nhập về sau không làm đổi lợi nhuận của đơn đã bán |
 | Doanh thu theo ngày | Tính theo `payment.paid_at` (lúc tiền được xác nhận), ngày theo giờ Việt Nam |
-| Trang giả lập | Gọi thẳng hàm xử lý Webhook với gói tin đã ký, vì máy chủ `php -S` mỗi lúc chỉ phục vụ một yêu cầu nên không tự gọi HTTP vào chính nó được |
+| Trang giả lập ngân hàng | Gọi thẳng hàm xử lý Webhook với gói tin đã ký, vì máy chủ `php -S` mỗi lúc chỉ phục vụ một yêu cầu nên không tự gọi HTTP vào chính nó được |
 | Đăng nhập | JWT chuẩn HS256 tự viết bằng `hash_hmac` (`lib/auth.php`); mật khẩu dùng `password_hash`/`password_verify` có sẵn của PHP |
 
 ## 8. Gặp lỗi khi cài đặt

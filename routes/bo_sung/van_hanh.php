@@ -17,7 +17,7 @@ function demo_warnings() {
     if (config('ENABLE_QUICK_LOGIN')) {
         $list[] = 'Ô điền nhanh tài khoản ở trang đăng nhập đang mở. Tắt quick_login trong config.php khi demo xong.';
     }
-    foreach (['admin' => 'admin123', 'sale1' => '123456', 'kho1' => '123456', 'thungan1' => '123456'] as $username => $password) {
+    foreach (['admin' => 'admin123', 'sale1' => '123456', 'kho1' => '123456', 'thungan1' => '123456', 'mkt1' => '123456'] as $username => $password) {
         $hash = db_value('SELECT password_hash FROM staff_user WHERE username = ? AND active = 1', [$username]);
         if ($hash && password_verify($password, $hash)) $list[] = "Tài khoản $username vẫn dùng mật khẩu mẫu. Đổi ở trang Nhân viên.";
     }
