@@ -551,3 +551,22 @@ body > .footer { margin-top: auto; }
   .stats .main { grid-column: 1; grid-row: 1 / span 2; align-content: center; }
   .repair-steps { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* ---------- Bổ sung v1.9.1 ---------- */
+/* Trang Thu ngân: hai khung cùng chia một kiểu cột nên mép ô nhập thẳng hàng với nhau */
+.counter-grid { display: grid; gap: 16px 20px; }
+.counter-grid h2 { margin-bottom: 4px; }
+.counter-grid p { margin: 0; }
+.counter-grid .pick-list { max-height: 290px; }
+.find-row { display: flex; gap: 10px; }
+.find-row input { flex: 1; min-width: 0; }
+.find-row .btn { flex: none; }
+#found { grid-column: 1 / -1; }
+#found:empty { display: none; }
+.bill { padding: 14px 16px 16px; border-radius: 8px; background: var(--paper); }
+.bill .btn { width: 100%; }
+.picked { display: grid; gap: 2px; align-content: center; min-height: 114px; margin: 4px 0 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); font-size: 14px; }
+.picked .price { font-size: 17px; }
+@media (min-width: 768px) {
+  .counter-grid { grid-template-columns: 1.7fr minmax(320px, 1fr); }
+}

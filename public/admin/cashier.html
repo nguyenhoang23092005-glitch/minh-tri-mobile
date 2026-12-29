@@ -5,39 +5,26 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Thu ngân - Quản trị Minh Trí Mobile</title>
-  <link rel="stylesheet" href="../css/style.css?v=1.9.0">
+  <link rel="stylesheet" href="../css/style.css?v=1.9.1">
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 </head>
 <body>
   <header id="header"></header>
 
   <main class="wrap stack">
-    <div class="two">
-      <!-- FR48: quét mã đơn hoặc nhập SĐT để tải đơn đã cọc Online / đã được duyệt trả góp -->
-      <form class="panel" id="searchForm">
+    <!-- FR48: quét mã đơn hoặc nhập SĐT để tải đơn đã cọc Online / đã được duyệt trả góp -->
+    <form class="panel counter-grid" id="searchForm">
+      <div>
         <h2>Khách đến nhận máy</h2>
+        <p class="small muted">Khách đã đặt trên web hoặc đã được duyệt trả góp.</p>
+      </div>
+      <div>
         <label for="q">Mã đơn hoặc số điện thoại</label>
-        <div class="row"><input type="text" id="q" required placeholder="MTM-1001 hoặc 0912345678" style="max-width:300px">
+        <div class="find-row"><input type="text" id="q" required placeholder="MTM-1001 hoặc 0912345678">
           <button class="btn">Tìm đơn</button></div>
-        <div id="found" style="margin-top:12px"></div>
-      </form>
-
-      <!-- Khách mua trực tiếp, chưa có đơn Online -->
-      <form class="panel" id="counterForm">
-        <h2>Bán trực tiếp tại quầy</h2>
-        <!-- Ô tìm máy (v1.8.0): gõ vài chữ của tên máy, màu, dung lượng hoặc mã SKU rồi chọn trong danh sách -->
-        <div class="field"><label for="skuSearch">Máy bán</label>
-          <input type="search" id="skuSearch" autocomplete="off" placeholder="Tìm theo tên máy, màu, dung lượng hoặc mã SKU" aria-describedby="skuNote">
-          <div class="pick-list" id="skuList" role="radiogroup" aria-label="Máy còn hàng"></div>
-          <div class="small muted" id="skuNote" aria-live="polite"></div>
-        </div>
-        <div class="fields">
-          <div class="field"><label for="cName">Họ tên khách</label><input type="text" id="cName" required></div>
-          <div class="field"><label for="cPhone">Số điện thoại</label><input type="tel" id="cPhone" required></div>
-        </div>
-        <button class="btn outline">Tạo hóa đơn</button>
-      </form>
-    </div>
+      </div>
+      <div id="found"></div>
+    </form>
 
     <!-- Hóa đơn đang xử lý (US3.3) -->
     <section class="panel hidden stack" id="order">
@@ -86,6 +73,27 @@
       <div id="receipt" class="receipt hidden"></div>
     </section>
 
+    <!-- Khách mua trực tiếp, chưa có đơn Online: bên trái chọn máy, bên phải nhập khách rồi tạo hóa đơn -->
+    <form class="panel" id="counterForm">
+      <h2>Bán trực tiếp tại quầy</h2>
+      <div class="counter-grid">
+        <!-- Ô tìm máy (v1.8.0): gõ vài chữ của tên máy, màu, dung lượng hoặc mã SKU rồi chọn trong danh sách -->
+        <div>
+          <label for="skuSearch">Máy bán</label>
+          <div class="field" style="margin-bottom:0"><input type="search" id="skuSearch" autocomplete="off" placeholder="Tìm theo tên máy, màu, dung lượng hoặc mã SKU" aria-describedby="skuNote"></div>
+          <div class="pick-list" id="skuList" role="radiogroup" aria-label="Máy còn hàng"></div>
+          <div class="small muted" id="skuNote" aria-live="polite"></div>
+        </div>
+        <div class="bill">
+          <b class="small">Máy đã chọn</b>
+          <div class="picked" id="picked" aria-live="polite"></div>
+          <div class="field"><label for="cName">Họ tên khách</label><input type="text" id="cName" required></div>
+          <div class="field"><label for="cPhone">Số điện thoại</label><input type="tel" id="cPhone" required></div>
+          <button class="btn">Tạo hóa đơn</button>
+        </div>
+      </div>
+    </form>
+
     <section class="panel">
       <h2>Yêu cầu hoàn tiền</h2>
       <div class="table-wrap"><table id="refunds"></table></div>
@@ -93,8 +101,8 @@
   </main>
 
   <script src="../js/qrcode.min.js"></script>
-  <script src="../js/common.js?v=1.9.0"></script>
-  <script src="../js/admin.js?v=1.9.0"></script>
+  <script src="../js/common.js?v=1.9.1"></script>
+  <script src="../js/admin.js?v=1.9.1"></script>
   <script>
     let orderId = null;          // đơn đang mở
 
@@ -105,7 +113,7 @@
       if (orders.length === 1) return openOrder(orders[0].id);
       // AC: không tìm thấy đơn thì Thu ngân tạo hóa đơn mới theo luồng bán tại quầy
       $('found').innerHTML = orders.length === 0
-        ? '<p class="notice warn">Không tìm thấy đơn đang mở. Nếu khách mua trực tiếp, hãy tạo hóa đơn ở khung bên cạnh.</p>'
+        ? '<p class="notice warn">Không tìm thấy đơn đang mở. Nếu khách mua trực tiếp, hãy tạo hóa đơn ở khung "Bán trực tiếp tại quầy".</p>'
         : orders.map((o) => `<button type="button" class="btn small outline" onclick="openOrder(${o.id})" style="margin:0 6px 6px 0">${o.code} - ${money(o.total)}</button>`).join('');
     });
 
@@ -319,6 +327,15 @@
         : found.length === 0 ? 'Không có máy còn hàng nào khớp. Thử gõ ít chữ hơn hoặc gõ mã SKU.'
         : found.length === counterSkus.length ? `${found.length} máy còn hàng. Gõ vài chữ để tìm nhanh.`
         : `${found.length} trên ${counterSkus.length} máy còn hàng khớp.`;
+      drawPicked();
+    }
+
+    // Khung "Máy đã chọn": cuộn danh sách đi chỗ khác vẫn thấy đang bán máy nào, giá bao nhiêu
+    function drawPicked() {
+      const item = counterSkus.find((x) => x.sku === pickedSku);
+      $('picked').innerHTML = item
+        ? `<b>${esc(item.name)}</b><span class="small muted">${esc(item.detail)}</span><span class="price">${money(item.price)}</span>`
+        : '<span class="muted">Chưa chọn máy</span>';
     }
 
     $('skuSearch').addEventListener('input', drawCounterSkus);
@@ -327,9 +344,9 @@
       if (event.key !== 'Enter') return;
       event.preventDefault();
       const first = $('skuList').querySelector('input');
-      if (first) { first.checked = true; pickedSku = first.value; first.focus(); }
+      if (first) { first.checked = true; pickedSku = first.value; first.focus(); drawPicked(); }
     });
-    $('skuList').addEventListener('change', (event) => { pickedSku = event.target.value; $('skuNote').className = 'small muted'; });
+    $('skuList').addEventListener('change', (event) => { pickedSku = event.target.value; $('skuNote').className = 'small muted'; drawPicked(); });
 
     loadCounterSkus();
     load();
