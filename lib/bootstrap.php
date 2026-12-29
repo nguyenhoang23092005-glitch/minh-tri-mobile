@@ -1,7 +1,7 @@
 <?php
 // Nạp các file dùng chung. Được gọi từ public/api/index.php (Website), cron.php và database/reset.php.
 
-const APP_VERSION = '1.9.0';              // số phiên bản, đổi cùng lúc với CHANGELOG.md mỗi lần phát hành
+const APP_VERSION = '1.9.1';              // số phiên bản, đổi cùng lúc với CHANGELOG.md mỗi lần phát hành
 
 date_default_timezone_set('UTC');          // mọi thời gian trong hệ thống tính theo giờ UTC, trình duyệt tự đổi sang giờ địa phương
 

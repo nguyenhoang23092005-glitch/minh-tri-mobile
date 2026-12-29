@@ -2,6 +2,12 @@
 
 Phiên bản đặt theo SemVer (MAJOR.MINOR.PATCH), mỗi bản phát hành ứng với Increment của một Sprint.
 
+## v1.9.1 – Sắp lại bố cục trang Thu ngân
+
+- "Khách đến nhận máy" thành một thanh ngang ở đầu trang. Tìm thấy đơn thì hóa đơn mở ngay bên dưới.
+- "Bán trực tiếp tại quầy" trải hết chiều rộng: bên trái chọn máy, bên phải nhập khách và tạo hóa đơn. Tên máy không còn bị xuống nhiều dòng.
+- Thêm khung "Máy đã chọn" (tên, tình trạng, giá), cuộn danh sách đi chỗ khác vẫn thấy đang bán máy nào.
+
 ## v1.9.0 – Hoàn hàng, bảo hành, báo cáo doanh thu, vận hành; sửa các lỗi về tiền
 
 **Chức năng mới**
