@@ -1,7 +1,7 @@
 <?php
 // EPIC 5 - US5.3: Khách tự tra cứu bảo hành và tiến độ sửa chữa (FR74-FR78) - v1.9.0
 // Hạn bảo hành được kích hoạt lúc giao máy cho khách (activate_warranty, FR51).
-// Phiếu sửa chữa do Kho lập và cập nhật; vai trò Kỹ thuật dùng chung quyền Kho theo ma trận phân quyền (Bảng 3.22).
+// Phiếu sửa chữa do Kho lập và cập nhật; vai trò Kỹ thuật dùng chung quyền Kho theo ma trận phân quyền ở Bước 3 của báo cáo.
 
 const REPAIR_LABEL = [
     'TIEP_NHAN'  => 'Đã tiếp nhận máy',

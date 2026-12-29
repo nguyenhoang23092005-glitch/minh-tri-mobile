@@ -1,6 +1,6 @@
 <?php
 // BỔ SUNG (v1.2.0) - Quản lý tài khoản nhân viên, chỉ Chủ cửa hàng (ADMIN) dùng được.
-// Ứng với dòng "Người dùng và Vai trò" của ma trận phân quyền (Bảng 3.22): tạo tài khoản, đổi vai trò,
+// Ứng với dòng "Người dùng và Vai trò" của ma trận phân quyền ở Bước 3 của báo cáo: tạo tài khoản, đổi vai trò,
 // đặt lại mật khẩu, khóa và mở khóa. Không có xóa hẳn: tên nhân viên còn nằm trong lịch sử đơn hàng và
 // nhật ký thao tác, nên nhân viên nghỉ việc thì KHÓA tài khoản.
 

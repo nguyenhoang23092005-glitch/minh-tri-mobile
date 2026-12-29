@@ -144,7 +144,7 @@ Kiểm thử: `tests/test_ac.php` thêm 10 phép kiểm AN01–AN10 (tổng 146)
 
 ## v1.3.0 – Thêm, xóa, ngừng kinh doanh sản phẩm
 
-Chức năng bổ sung theo yêu cầu, ứng với dòng "Sản phẩm, biến thể, giá bán" của ma trận phân quyền (Bảng 3.22: Super Admin có CRUD) nhưng không có FR riêng nên không có trong báo cáo Bước 4–5.
+Chức năng bổ sung theo yêu cầu, ứng với dòng "Sản phẩm, biến thể, giá bán" của ma trận phân quyền ở Bước 3 (Super Admin có CRUD) nhưng không có FR riêng nên không có trong báo cáo Bước 4–5.
 
 - Trang `admin/products.html` (Chủ cửa hàng): nút "Thêm sản phẩm" với nhiều phiên bản; "Thêm phiên bản" cho sản phẩm đã có; xóa phiên bản và xóa sản phẩm chưa từng bán; "Ngừng kinh doanh" và "Kinh doanh lại".
 - Phân quyền: chỉ Chủ cửa hàng thêm, xóa, ngừng kinh doanh, vì phải nhập giá nhập (BR06). Marketing vẫn chỉ sửa nội dung và ẩn/hiện (FR82), không mở bán lại sản phẩm đã ngừng kinh doanh. Sale, Kho, Thu ngân chỉ xem.
@@ -172,7 +172,7 @@ Kiểm thử: `tests/test_ac.php` thêm 1 phép kiểm (tổng 122).
 
 ## v1.2.0 – Quản lý nhân viên
 
-Chức năng bổ sung theo yêu cầu, ứng với dòng "Người dùng và Vai trò" của ma trận phân quyền (Bảng 3.22) nhưng nằm ngoài 84 FR nên không có trong báo cáo Bước 4–5.
+Chức năng bổ sung theo yêu cầu, ứng với dòng "Người dùng và Vai trò" của ma trận phân quyền ở Bước 3 của báo cáo nhưng nằm ngoài 84 FR nên không có trong báo cáo Bước 4–5.
 
 - Trang `admin/staff.html` (mục "Nhân viên", chỉ Chủ cửa hàng): tạo tài khoản nhân viên mới, đổi vai trò, đặt lại mật khẩu, khóa và mở khóa. Không có xóa hẳn để giữ lịch sử đơn hàng và nhật ký.
 - Khóa tài khoản và đổi vai trò có hiệu lực ngay: hàm `auth()` đọc lại tài khoản từ CSDL ở mỗi yêu cầu thay vì chỉ tin vào token. Nhân viên bị khóa được đưa về trang đăng nhập kèm lý do; nhân viên bị đổi vai trò thấy menu mới khi mở trang.
